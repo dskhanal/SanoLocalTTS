@@ -1,0 +1,30 @@
+International English voices in Sano Local.TTS
+
+The studio redistributes NeuML's unmodified VCTK-VITS ONNX model and
+configuration. The browser token list is extracted from the configuration.
+
+ONNX conversion: NeuML, Apache License 2.0.
+https://huggingface.co/NeuML/vctk-vits-onnx
+https://www.apache.org/licenses/LICENSE-2.0
+
+Original VITS multi-speaker model: Tomoki Hayashi (kan-bayashi) and ESPnet.
+The original model card lists Creative Commons Attribution 4.0 International.
+https://huggingface.co/espnet/kan-bayashi_vctk_multi_spk_vits
+https://creativecommons.org/licenses/by/4.0/
+
+Training recordings: Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald
+(2019). CSTR VCTK Corpus: English Multi-speaker Corpus for CSTR Voice Cloning
+Toolkit (version 0.92). University of Edinburgh. CC BY 4.0.
+https://doi.org/10.7488/ds/2645
+
+Accents and speaker hometowns follow the NeuML model card. The voice labels
+refer to anonymised VCTK speakers. For the full speaker table, see the model
+card distributed alongside the model:
+vctk/322afd6339654a6ecffc09c290b246e600d43536/README.md
+
+Pronunciations: Carnegie Mellon University's CMUdict, packaged by Zeke
+Sikelianos (ISC). The studio uses the first listed pronunciation per word.
+https://github.com/cmusphinx/cmudict
+https://github.com/words/cmu-pronouncing-dictionary
+Bundled licence files: cmudict-LICENSE.txt in this directory and
+vctk/322afd6339654a6ecffc09c290b246e600d43536/cmudict-package-LICENSE.txt

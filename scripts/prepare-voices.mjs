@@ -1,6 +1,7 @@
-import { copyFile, mkdir, readdir } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { dictionary } from 'cmu-pronouncing-dictionary';
 import { installModel } from './model-assets.mjs';
-import { kokoroDirectory, kokoroRevision, piperDirectory, piperRevision } from '../src/voice-models.js';
+import { kokoroDirectory, kokoroRevision, piperDirectory, piperRevision, vctkDirectory, vctkRevision } from '../src/voice-models.js';
 
 await installModel({
   repo: 'onnx-community/Kokoro-82M-v1.0-ONNX',
@@ -37,4 +38,24 @@ await installModel({
     'README.md': '7768de8de5c33c49efb940316150cbeb8e1f177a'
   }
 });
+await installModel({
+  repo: 'NeuML/vctk-vits-onnx', revision: vctkRevision, directory: vctkDirectory,
+  files: {
+    'model.onnx': '0e17774c62e9472bcaea260d6aa3c89570972c1dec34847893696412b58940d2',
+    'config.yaml': '93b7d9f1c7096ee784d0fd1753ac3e080efde5a9',
+    'README.md': '737052f1a91bb153871188c2d0fcebb9d97d312a'
+  }
+});
+const vctk = new URL('../public/models/' + vctkDirectory + '/', import.meta.url);
+const config = await readFile(new URL('config.yaml', vctk), 'utf8');
+const vocabulary = config.split('  list:\n')[1].split('\ntokenizer:')[0].trimEnd().split('\n')
+  .map(line => line.slice(4).replace(/^'(.*)'$/, '$1').replaceAll("''", "'"));
+await writeFile(new URL('tokens.json', vctk), JSON.stringify(vocabulary));
+// Keep the primary pronunciation and omit CMUdict's inline language notes.
+const pronunciations = Object.entries(dictionary)
+  .filter(([word]) => !/\(\d+\)$/.test(word))
+  .map(([word, phones]) => [word, phones.split(' #')[0]]);
+await writeFile(new URL('cmudict-3.0.0.json', vctk), JSON.stringify(Object.fromEntries(pronunciations)));
+await copyFile(new URL('../node_modules/cmu-pronouncing-dictionary/license', import.meta.url), new URL('cmudict-package-LICENSE.txt', vctk));
+await copyFile(new URL('../public/models/whisper-Apache-2.0.txt', import.meta.url), new URL('LICENSE.txt', vctk));
 console.log('Local voice models are ready.');

@@ -7,6 +7,9 @@ export function setupMonitor(onTime, onError) {
   const content = byId('monitor-content');
   const canvas = byId('wave');
   const play = byId('play');
+  const pause = byId('pause-audio');
+  const rewind = byId('rewind');
+  const forward = byId('forward');
   const seek = byId('seek');
   let track;
   let objectUrl;
@@ -55,6 +58,8 @@ export function setupMonitor(onTime, onError) {
   }
 
   function update() {
+    rewind.disabled = !track || player.currentTime <= 0;
+    forward.disabled = !track || player.currentTime >= track.duration;
     byId('elapsed').textContent = clock(player.currentTime);
     seek.value = player.currentTime || 0;
     seek.setAttribute('aria-valuetext', clock(player.currentTime));
@@ -66,19 +71,27 @@ export function setupMonitor(onTime, onError) {
     if (!player.paused) frame = requestAnimationFrame(animate);
   }
   function playbackChanged() {
-    const playing = !player.paused;
-    play.innerHTML = icon(playing ? 'pause' : 'play');
-    play.setAttribute('aria-label', playing ? 'Pause audio' : 'Play audio');
+    const playing = !player.paused && !player.ended;
+    play.disabled = !track || playing;
+    pause.disabled = !track || !playing;
     byId('monitor-state').textContent = track ? (playing ? 'Playing' : 'Ready') : 'Standby';
     cancelAnimationFrame(frame);
     if (playing) animate();
     update();
   }
   const start = () => player.play().catch(() => onError('Playback could not start. Try playing the exported WAV.'));
-  play.onclick = () => player.paused ? start() : player.pause();
-  player.onplay = player.onpause = playbackChanged;
+  play.onclick = start;
+  pause.onclick = () => player.pause();
+  player.onplay = player.onpause = player.onended = playbackChanged;
   player.ontimeupdate = update;
-  seek.oninput = () => { player.currentTime = Number(seek.value); update(); };
+  function seekTo(seconds) {
+    if (!track) return;
+    player.currentTime = Math.max(0, Math.min(track.duration, seconds));
+    update();
+  }
+  seek.oninput = () => seekTo(Number(seek.value));
+  rewind.onclick = () => seekTo(player.currentTime - 5);
+  forward.onclick = () => seekTo(player.currentTime + 5);
   byId('mute').onclick = () => {
     player.muted = !player.muted;
     byId('mute').innerHTML = icon(player.muted ? 'muted' : 'volume');
@@ -116,7 +129,7 @@ export function setupMonitor(onTime, onError) {
       if (previous) URL.revokeObjectURL(previous);
       byId('track-name').textContent = link.download;
       byId('duration').textContent = clock(result.duration);
-      play.disabled = seek.disabled = byId('mute').disabled = false;
+      seek.disabled = byId('mute').disabled = false;
       seek.max = result.duration;
       ticks = 0;
       playbackChanged();
@@ -133,7 +146,7 @@ export function setupMonitor(onTime, onError) {
       link.setAttribute('aria-disabled', 'true');
       byId('track-name').textContent = 'No audio loaded';
       byId('duration').textContent = '00:00';
-      play.disabled = seek.disabled = byId('mute').disabled = true;
+      seek.disabled = byId('mute').disabled = true;
       ticks = 0;
       playbackChanged();
     },

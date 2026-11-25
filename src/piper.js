@@ -1,19 +1,10 @@
 import { env, InferenceSession, Tensor } from 'onnxruntime-web/webgpu';
+import { fetchVoiceAsset } from './voice-asset.js';
 import { phonemize } from 'phonemizer';
 import { australianVoices } from './australian-voices.js';
 import { piperDirectory } from './voice-models.js';
 
 const modelUrl = new URL(import.meta.env.BASE_URL + 'models/' + piperDirectory + '/en_AU-librivox-medium.onnx', self.location.origin).href;
-
-async function fetchAsset(url, cache) {
-  const cached = await cache?.match(url);
-  if (cached) return cached;
-  const response = await fetch(url);
-  if (!response.ok) throw new Error('Australian voice download failed (HTTP ' + response.status + ').');
-  // Private browsing and limited disk space may prevent persistence.
-  if (cache) await cache.put(url, response.clone()).catch(() => {});
-  return response;
-}
 
 async function phonemeIds(text, config) {
   const map = config.phoneme_id_map;
@@ -43,8 +34,8 @@ export async function loadAustralianEngine(wasmPaths) {
   env.wasm.wasmPaths = wasmPaths;
   const cache = await globalThis.caches?.open('kokoro-studio-piper').catch(() => undefined);
   const [config, model] = await Promise.all([
-    fetchAsset(modelUrl + '.json', cache).then(response => response.json()),
-    fetchAsset(modelUrl, cache).then(response => response.arrayBuffer())
+    fetchVoiceAsset(modelUrl + '.json', cache).then(response => response.json()),
+    fetchVoiceAsset(modelUrl, cache).then(response => response.arrayBuffer())
   ]);
   const session = await InferenceSession.create(model, { executionProviders: ['wasm'] });
   return {

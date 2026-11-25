@@ -4,3 +4,4 @@ dist/
 /public/models/Xenova/whisper-tiny.en/
 /public/models/kokoro/
 /public/models/piper/
+/public/models/vctk/

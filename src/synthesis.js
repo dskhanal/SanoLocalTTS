@@ -2,7 +2,8 @@ import { AutoTokenizer, StyleTextToSpeech2Model, env } from '@huggingface/transf
 import { LocalKokoro } from './local-kokoro.js';
 import { kokoroDirectory } from './voice-models.js';
 import { configureWasm } from './wasm.js';
-import { renderNarration } from './render.js';
+import { renderNarration, renderMatched } from './render.js';
+import { dialoguePlan } from './dialogue.js';
 import { narrationPlan } from './script-delivery.js';
 
 env.allowLocalModels = true;
@@ -11,6 +12,7 @@ env.localModelPath = new URL(import.meta.env.BASE_URL + 'models/', self.location
 configureWasm(env);
 let kokoroEngine;
 let australianEngine;
+let vctkEngine;
 let lastProgress = '';
 function progress(message) {
   if (message !== lastProgress) self.postMessage({ type: 'progress', message });
@@ -18,6 +20,14 @@ function progress(message) {
 }
 
 async function loadEngine(voice) {
+  if (voice.startsWith('vk_')) {
+    if (!vctkEngine) {
+      progress('Loading international English voices. The first use downloads a shared 145 MB model.');
+      const { loadVctkEngine } = await import('./vctk.js');
+      vctkEngine = await loadVctkEngine(env.backends.onnx.wasm.wasmPaths);
+    }
+    return vctkEngine;
+  }
   if (voice.startsWith('au_')) {
     if (!australianEngine) {
       progress('Loading Australian voices. The first use downloads a shared 77 MB model.');
@@ -44,9 +54,13 @@ async function loadEngine(voice) {
 
 self.onmessage = async ({ data }) => {
   try {
-    const plan = narrationPlan(data.text, data.preview, data.variation);
-    const engine = await loadEngine(data.voice);
-    const result = await renderNarration(engine, plan, data, progress);
+    if (data.cues) {
+      const result = await renderMatched(loadEngine, data, progress);
+      self.postMessage({ type: 'ready', ...result });
+      return;
+    }
+    const plan = data.speakers ? dialoguePlan(data.text, data.speakers, data.variation, data.previewSpeaker) : narrationPlan(data.text, data.preview, data.variation);
+    const result = await renderNarration(loadEngine, plan, data, progress);
     self.postMessage({ type: 'ready', ...result });
   } catch (error) {
     self.postMessage({ type: 'error', message: error.message || String(error) });

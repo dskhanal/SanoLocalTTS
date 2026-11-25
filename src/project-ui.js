@@ -6,6 +6,7 @@ export function setupProject({ snapshot, restore, validateSettings, getVoiceDefa
   function blankPage(title) {
     const page = structuredClone(empty);
     Object.assign(page.settings, structuredClone(getVoiceDefaults()));
+    page.matchVoice = page.settings.voice;
     return { ...page, title };
   }
   let project = { name: 'Untitled project', pages: [blankPage('Page 1')], activePage: 0 };
@@ -47,8 +48,10 @@ export function setupProject({ snapshot, restore, validateSettings, getVoiceDefa
       item.textContent = page.title;
       const info = document.createElement('small');
       const contents = [];
+      if (Object.keys(page.sounds ?? {}).length) contents.push('Uploaded sound clips');
       if (page.script.trim() && page.script !== empty.script) contents.push('Script');
-      for (const [label, track] of [['Narration', page.voice], ['Recording', page.record]]) {
+      if (page.conversation.script && page.conversation.script !== empty.conversation.script) contents.push('Dialogue script');
+      for (const [label, track] of [['Narration', page.voice], ['Dialogue', page.dialogue], ['Recording', page.record], ['Matched voiceover', page.matched]]) {
         if (track) contents.push(label + ' WAV' + (track.cues.length ? ' + SRT/VTT' : ''));
       }
       info.textContent = contents.join(' · ') || 'Empty page';
@@ -140,7 +143,7 @@ export function setupProject({ snapshot, restore, validateSettings, getVoiceDefa
   $('download-project').onclick = () => save(true);
   function hasWork() {
     return project.pages.length > 1 || project.name !== 'Untitled project' || current().title !== 'Page 1' ||
-      current().script !== empty.script || current().voice || current().record || JSON.stringify(current().settings) !== JSON.stringify(blankPage('Page 1').settings);
+      Object.keys(current().sounds ?? {}).length > 0 || Object.keys(current().soundMixes ?? {}).length > 0 || current().conversation.theme !== empty.conversation.theme || current().script !== empty.script || current().conversation.script !== empty.conversation.script || current().dialogue || current().voice || current().record || JSON.stringify(current().settings) !== JSON.stringify(blankPage('Page 1').settings);
   }
   $('new-project').onclick = () => {
     checkpoint();

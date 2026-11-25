@@ -12,7 +12,7 @@
 <body>
   <header class="topbar"><div class="top-inner">
     <div class="brand"><span class="brand-mark" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></span>Sano Local.TTS</div>
-    <span class="brand-sub">Audio studio</span>
+    <span class="brand-sub">Open Source <span id="voice-count"></span> English voices</span>
     <span class="local"><i class="dot"></i> Locally processed in your browser</span>
   </div></header>
   <main>
@@ -42,7 +42,12 @@
         <div class="scope" id="scope"><canvas id="wave" aria-hidden="true"></canvas><input id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="Seek audio" disabled></div>
         <div class="ruler" aria-hidden="true" id="ruler"></div>
         <div class="transport">
-          <button class="play" id="play" aria-label="Play audio" disabled><i data-icon="play"></i></button>
+          <div class="playback-controls" role="group" aria-label="Audio playback">
+            <button class="play" id="play" aria-label="Play audio" title="Play audio" disabled><i data-icon="play"></i></button>
+            <button class="play" id="pause-audio" aria-label="Pause audio" title="Pause audio" disabled><i data-icon="pause"></i></button>
+            <button class="time-jump" id="rewind" aria-label="Rewind 5 seconds" title="Rewind 5 seconds" disabled>−5 s</button>
+            <button class="time-jump" id="forward" aria-label="Forward 5 seconds" title="Forward 5 seconds" disabled>+5 s</button>
+          </div>
           <span class="time"><span id="elapsed">00:00</span><span class="muted"> / </span><span class="muted" id="duration">00:00</span></span>
           <span id="track-name">No audio loaded</span>
           <button id="mute" class="mute" aria-label="Mute audio" aria-pressed="false" disabled><i data-icon="volume"></i></button>
@@ -55,6 +60,7 @@
 
     <nav class="modes" aria-label="Studio tools">
       <button class="active" aria-pressed="true" data-mode="voice"><i data-icon="wave"></i>Text to speech</button>
+      <button aria-pressed="false" data-mode="dialogue"><i data-icon="dialogue"></i>Dialogue</button>
       <button aria-pressed="false" data-mode="record"><i data-icon="mic"></i>Record audio</button>
       <button aria-pressed="false" data-mode="captions"><i data-icon="cc"></i>Captions</button>
     </nav>
@@ -67,13 +73,38 @@
         <div class="script-foot">
           <div class="pause-tools"><button class="subtle" id="insert-pause"><i data-icon="pause"></i>Insert pause</button>
             <select id="pause-duration" aria-label="Pause duration"><option value="0.25">0.25 s</option><option value="0.5">0.5 s</option><option value="1" selected>1 s</option><option value="2">2 s</option><option value="5">5 s</option></select>
-            <label class="autoplay-option"><input id="autoplay" type="checkbox">Auto-play after generation</label></div>
+            <label class="autoplay-option"><input id="autoplay" type="checkbox" checked>Auto-play after generation</label>
+            <label class="autoplay-option"><input id="repeat-playback" type="checkbox">Repeat playback</label></div>
           <button class="subtle" id="import-text"><i data-icon="upload"></i>Import text</button><input type="file" id="text-file" accept=".txt,text/plain" hidden>
           <button class="subtle" id="selection" hidden>Get selected text</button>
+        </div>
+        <div id="voice-sounds">
+          <details id="sound-library" class="audio-settings">
+            <summary>Music and sound effects</summary>
+            <fieldset id="sound-controls">
+              <div class="actions"><label>Sound cue <select id="sound-choice"></select></label>
+                <button type="button" class="secondary" id="insert-sound">Insert cue</button></div>
+              <p id="sound-info"></p>
+              <div id="sound-mix">
+                <div class="speed-label"><label for="sound-volume">Clip volume</label><output id="sound-volume-out" for="sound-volume">100%</output></div>
+                <input type="range" id="sound-volume" min="0" max="200" step="1" value="100">
+                <div class="actions"><label><input type="checkbox" id="sound-fade-in" checked> Auto fade in</label>
+                  <label><input type="checkbox" id="sound-fade-out" checked> Auto fade out</label></div>
+              </div>
+              <div class="actions"><button type="button" class="preview-link" id="listen-sound">Preview clip</button>
+                <button type="button" class="text-action" id="upload-sound">Upload audio</button>
+                <button type="button" class="text-action" id="reset-sound" hidden>Restore sample</button></div>
+              <input type="file" id="sound-file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.webm" hidden>
+              <audio id="sound-player" controls hidden aria-label="Sound cue preview"></audio>
+              <p id="sound-message" role="status"></p>
+            </fieldset>
+          </details>
         </div>
       </div>
       <div class="card settings"><div class="card-head"><h2><i data-icon="sliders"></i>Voice settings</h2></div>
         <label for="voice">Voice</label><div class="voice-field"><span class="voice-icon"><i data-icon="wave"></i></span><select id="voice"></select></div>
+        <div id="narration-delivery"></div>
+        <template id="delivery-template">
         <fieldset id="tts-expression" class="expression"></fieldset>
         <label for="pitch">Vocal pitch</label>
         <select id="pitch"><option value="-4">Extra low</option><option value="-2">Low</option><option value="0" selected>Natural</option><option value="2">High</option><option value="4">Extra high</option></select>
@@ -94,10 +125,27 @@
           <div class="fades"><label>Fade in<select id="fade-in"><option value="0">Off</option><option value="0.25">0.25 s</option><option value="0.5">0.5 s</option><option value="1">1 s</option><option value="2">2 s</option></select></label>
           <label>Fade out<select id="fade-out"><option value="0">Off</option><option value="0.25">0.25 s</option><option value="0.5">0.5 s</option><option value="1">1 s</option><option value="2">2 s</option></select></label></div>
         </details>
+        </template>
         <div class="render-actions"><button id="preview" class="secondary" title="Hear the first phrase with these settings"><i data-icon="play"></i>Preview voice</button>
         <button class="primary" id="generate"><i data-icon="wave"></i>Generate voiceover</button></div>
-        <audio id="preview-audio" controls hidden aria-label="Voice preview"></audio>
+        <div id="voice-preview-slot"><audio id="preview-audio" controls hidden aria-label="Voice preview"></audio></div>
       </div>
+    </section>
+    <section id="dialogue-panel" class="card" hidden aria-labelledby="dialogue-heading">
+      <div class="card-head"><h2 id="dialogue-heading"><i data-icon="dialogue"></i>Dialogue</h2></div>
+      <fieldset id="dialogue-editor">
+        <div class="dialogue-toolbar">
+          <label for="dialogue-theme">Dialogue theme<select id="dialogue-theme"></select></label>
+          <button type="button" class="secondary" id="dialogue-sample">Use Conversation starter</button>
+        </div>
+        <label for="dialogue-text">Conversation script</label>
+        <p id="dialogue-help">Start each line with a speaker label, for example <code>[Alex:] Welcome!</code> Set each speaker’s voice, emotion, pitch and speed below.</p>
+        <textarea id="dialogue-text" rows="7" aria-describedby="dialogue-help"></textarea>
+        <div id="dialogue-sounds"></div>
+        <div id="speakers"></div>
+      </fieldset>
+      <figure id="speaker-preview" hidden><figcaption></figcaption></figure>
+      <button class="primary" id="generate-dialogue">Generate dialogue</button>
     </section>
     <section id="record-panel" class="card tool-card" hidden>
       <div class="card-head"><h2><i data-icon="mic"></i>Audio recorder</h2><span class="caption-language">Whisper · English</span></div>
@@ -115,13 +163,62 @@
       <p id="record-status" role="status" aria-live="polite">Microphone off.</p>
     </section>
     <section id="captions-panel" class="card tool-card" hidden>
-      <div class="card-head"><h2><i data-icon="cc"></i>Captions</h2><span class="caption-language">English</span></div>
+      <div class="card-head"><h2><i data-icon="cc"></i>Captions</h2><label class="caption-locale">Caption language <select id="caption-locale"><option value="original">Original spelling</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option></select></label></div>
       <p id="caption-hint">Generate a voiceover or record audio to create captions.</p>
       <div id="caption-results" hidden><div class="caption-toolbar"><h3>Transcript</h3><div class="actions"><select id="format" aria-label="Caption export format"><option>SRT</option><option>VTT</option></select><button class="secondary" id="export-captions"><i data-icon="download"></i>Export captions</button></div></div><div id="cues"></div></div>
+      <section id="match-timing" aria-labelledby="match-heading" hidden>
+        <h3 id="match-heading">Match recording timing</h3>
+        <p>Each caption will be spoken in its original time slot.</p>
+        <fieldset id="match-controls" class="settings">
+          <label>Replacement voice<select id="match-voice"></select></label>
+          <details class="audio-settings" open><summary>Replacement voice settings</summary>
+            <p id="match-estimate-note" role="status"></p>
+            <button id="match-estimate" class="text-action">Use recording estimates</button>
+            <div id="match-delivery"></div>
+            <p>Faster speech can leave a pause at the end of a caption. Longer lines speed up to fit.</p>
+          </details>
+          <div id="record-sounds"></div>
+          <button type="button" id="match-preview" class="preview-link" aria-label="Preview sample of the first caption">Preview sample</button>
+          <div id="match-preview-slot"></div>
+        </fieldset>
+        <button id="match-generate" class="primary">Generate matched voiceover</button>
+        <p id="match-status" role="status"></p>
+        <div id="matched-result" hidden><label for="matched-player">Last generated voiceover</label>
+          <audio id="matched-player" controls preload="metadata"></audio>
+          <a id="matched-download" class="text-action" download>Download matched WAV</a></div>
+      </section>
     </section>
     <div id="feedback" role="status" aria-live="polite"></div>
     </div>
-    <footer><span><i data-icon="shield"></i>Audio is processed on your device.</span><span>Sano Local.TTS</span></footer>
+    <details id="studio-help" class="audio-settings">
+      <summary>Help</summary>
+      <dl>
+        <dt>Create a voiceover</dt>
+        <dd>In <strong>Text to speech</strong>, write between the <code>[pause 2s]</code> markers. Edit or delete a marker to change the silence. Choose a voice, adjust its delivery, then select <strong>Generate voiceover</strong>.</dd>
+        <dt>Use international English voices</dt>
+        <dd>The first preview or generation with a VCTK voice downloads a 145 MB model and a 4 MB pronunciation dictionary from the studio. All 14 voices share these files.</dd>
+        <dt>Write a dialogue</dt>
+        <dd>In <strong>Dialogue</strong>, start each speaker’s turn on a new line, such as <code>[Alex:] Welcome!</code> Choose a voice for each speaker and select <strong>Preview sample</strong> to hear their first line.</dd>
+        <dt>Add music or a sound effect</dt>
+        <dd>Open <strong>Music and sound effects</strong>, choose a cue such as <code>[thunder]</code>, and set its volume and fades. Place the cursor in your script and select <strong>Insert cue</strong>. To use your own clip, choose <strong>Add a new cue…</strong> and then <strong>Upload audio</strong>.</dd>
+        <dt>Caption or revoice a recording</dt>
+        <dd>Under <strong>Record audio</strong>, record a take or open an audio file. Once transcription finishes, select <strong>Review captions</strong> to edit the words. To hear those edits in a new voice, choose a replacement voice under <strong>Match recording timing</strong> and preview the first caption before generating the full track.</dd>
+        <dt>Export or save your work</dt>
+        <dd>Use <strong>Export audio</strong> for a WAV or <strong>Export captions</strong> for SRT or VTT. In <strong>Project mode</strong>, use <strong>Save JSON</strong> to resume editing later, or <strong>Download all</strong> to export all pages together.</dd>
+      </dl>
+    </details>
+    <footer>
+      <div>
+        <p>Sano Local.TTS by <a href="https://github.com/dskhanal" target="_blank" rel="noopener noreferrer">@dskhanal</a> · <a href="https://github.com/dskhanal/SanoLocalTTS" target="_blank" rel="noopener noreferrer">Source on GitHub</a></p>
+        <p class="footer-privacy"><i data-icon="shield"></i>Audio is processed on your device.</p>
+      </div>
+      <div>
+        <p>US and UK voices use <a href="https://github.com/hexgrad/kokoro" target="_blank" rel="noopener noreferrer">Kokoro by Hexgrad</a>.</p>
+        <p>Australian voices use <a href="https://huggingface.co/DataCraftsmanAustralia/piper-en_AU-librivox-medium" target="_blank" rel="noopener noreferrer">Piper by Data Craftsman Australia</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).</p>
+        <p>International English voices use VCTK recordings and an ESPnet model converted by NeuML. <a href="%BASE_URL%models/vctk-NOTICE.txt" target="_blank" rel="noopener noreferrer">Speaker credits and licences</a></p>
+        <p>Australian training audio by <a href="%BASE_URL%models/piper/3faad046064c56f7316ffd745d5a8b14035f35df/ATTRIBUTION.md" target="_blank" rel="noopener noreferrer">LibriVox narrators</a>. Base voice by <a href="https://github.com/dioco-group/jenny-tts-dataset" target="_blank" rel="noopener noreferrer">Jenny (Dioco)</a>.</p>
+      </div>
+    </footer>
   </main>
   <script type="module" src="/src/main.js"></script>
 </body>

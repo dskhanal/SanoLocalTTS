@@ -51,7 +51,9 @@ function repeatWord(text, random) {
 export function narrationPlan(text, preview = false, variation = defaultVariation) {
   const plan = [];
   for (const part of scriptParts(text)) {
-    if ('pause' in part) {
+    if (part.sound) {
+      plan.push(part);
+    } else if ('pause' in part) {
       if (part.pause < 0.1 || part.pause > 5) throw new Error('Choose a pause between 0.1 and 5 seconds.');
       plan.push(part);
     } else {
@@ -59,7 +61,12 @@ export function narrationPlan(text, preview = false, variation = defaultVariatio
     }
   }
   const phrases = plan.filter(part => part.text);
-  if (!phrases.length) throw new Error('Add some spoken text to your script.');
+  if (!phrases.length && (preview || !plan.some(part => part.sound))) throw new Error(preview ? 'Add spoken text for a voice preview.' : 'Add speech or a sound cue to your script.');
+  varyPhrases(phrases, text, variation);
+  return preview ? [phrases[0]] : plan;
+}
+
+export function varyPhrases(phrases, text, variation = defaultVariation) {
   if (variation.repeat) {
     const random = randomStream(text, variation.seed ^ 1);
     varyGroups(phrases, 6, random, phrase => { phrase.text = repeatWord(phrase.text, random); });
@@ -76,7 +83,6 @@ export function narrationPlan(text, preview = false, variation = defaultVariatio
         gain: 10 ** (((lift ? 1 : -1) * (2 + random() * 2)) / 20) };
     }
   }
-  return preview ? [phrases[0]] : plan;
 }
 
 export function phraseSpeed(baseSpeed, phrase) {

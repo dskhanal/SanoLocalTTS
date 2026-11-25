@@ -1,33 +1,38 @@
-import { australianVoices } from './australian-voices.js';
+import { voices, voiceIds, voiceName } from './voices.js';
+import { setupDialogue } from './dialogue.js';
 import { icon } from './icons.js';
-import { defaultVariation, validVariation, blankScript, scriptLimit, withDefaultPauses, narrationPlan, phraseSpeed } from './script-delivery.js';
+import { validVariation, blankScript, scriptLimit, withDefaultPauses, narrationPlan, phraseSpeed } from './script-delivery.js';
+import { captionText, captionFilename } from './caption-language.js';
 import { captionsFile, clock } from './audio.js';
-import { delivery, expressionControls } from './expression.js';
+import { delivery, validExpression } from './expression.js';
+import { setupDeliveryControls, voiceSettingIds } from './delivery-controls.js';
 import { setupRecorder } from './recording.js';
 import { setupProject } from './project-ui.js';
+import { setupSounds } from './sound-library.js';
+import { soundSamples } from './sound-samples.js';
 import { setupMonitor } from './monitor.js';
 
 const $ = id => document.getElementById(id);
+$('voice-count').textContent = voiceIds.length + '+';
 document.querySelectorAll('[data-icon]').forEach(node => node.replaceWith(
   document.createRange().createContextualFragment(icon(node.dataset.icon))
 ));
 
-const expression = expressionControls($('tts-expression'), count);
+const narrationControls = setupDeliveryControls($('narration-delivery'), '', count);
+const matchControls = setupDeliveryControls($('match-delivery'), 'match-', markMatchEdited);
 const sample = 'A familiar voice can make a new idea feel simple. In this presentation, we’ll explore how a few small changes can make a difference.';
-const voices = {
-  'American English': 'af_heart af_alloy af_aoede af_bella af_jessica af_kore af_nicole af_nova af_river af_sarah af_sky am_adam am_echo am_eric am_fenrir am_liam am_michael am_onyx am_puck am_santa',
-  'Australian English': Object.keys(australianVoices).join(' '),
-  'British English': 'bf_emma bf_isabella bf_alice bf_lily bm_george bm_lewis bm_daniel bm_fable'
-};
 for (const [accent, ids] of Object.entries(voices)) {
   const group = document.createElement('optgroup');
   group.label = accent;
   for (const id of ids.split(' ')) {
-    const name = id.slice(3, 4).toUpperCase() + id.slice(4);
+    const name = voiceName(id);
     group.append(new Option(name + ' · ' + accent, id));
   }
   $('voice').append(group);
+  $('match-voice').append(group.cloneNode(true));
 }
+
+const dialogue = setupDialogue($('dialogue-text'), $('speakers'), readVoiceSettings, name => generate(true, name));
 
 let cues = [];
 let activeCue = -1;
@@ -35,16 +40,59 @@ let fileName = '';
 let worker;
 let busy = false;
 let recorderBusy = false;
+let captureLocked = false;
 let projectUI;
 let pageRevision = 0;
 let previewUrl;
 const previewPlayer = $('preview-audio');
-previewPlayer.onplay = () => $('player').pause();
+previewPlayer.onplay = () => { $('player').pause(); matchedPlayer.pause(); };
 $('player').addEventListener('play', () => previewPlayer.pause());
 const monitor = setupMonitor(highlightCue, message => status(message, true));
 
-const tracks = { voice: null, record: null };
+const tracks = { voice: null, dialogue: null, record: null };
 let source = 'voice';
+let matchedTrack = null;
+let matchedUrl;
+const matchedPlayer = $('matched-player');
+matchedPlayer.onplay = () => { $('player').pause(); previewPlayer.pause(); };
+$('player').addEventListener('play', () => matchedPlayer.pause());
+
+let soundBusy = false;
+let captionEditor;
+const sounds = setupSounds({
+  editor() {
+    if (source === 'record') return captionEditor?.isConnected ? captionEditor : $('cues').querySelector('textarea');
+    return $(source === 'dialogue' ? 'dialogue-text' : 'text');
+  },
+  onChange: count,
+  onBusy(value) {
+    soundBusy = value;
+    $('sound-controls').disabled = value;
+    projectUI?.setBusy(busy || recorderBusy || soundBusy);
+    updateModeLocks();
+  }
+});
+const soundPlayer = $('sound-player');
+soundPlayer.onplay = () => { $('player').pause(); previewPlayer.pause(); matchedPlayer.pause(); };
+for (const player of [$('player'), previewPlayer, matchedPlayer]) {
+  player.addEventListener('play', () => soundPlayer.pause());
+}
+
+function showMatched(track) {
+  matchedTrack = track;
+  matchedPlayer.pause();
+  matchedPlayer.removeAttribute('src');
+  matchedPlayer.load();
+  if (matchedUrl) URL.revokeObjectURL(matchedUrl);
+  matchedUrl = undefined;
+  $('matched-result').hidden = !track;
+  $('matched-download').removeAttribute('href');
+  if (track) {
+    matchedUrl = URL.createObjectURL(track.blob);
+    matchedPlayer.src = $('matched-download').href = matchedUrl;
+    $('matched-download').download = track.name + '.wav';
+  }
+}
 
 function displayTrack() {
   const track = tracks[source];
@@ -55,10 +103,67 @@ function displayTrack() {
   else monitor.clear();
 }
 
+function updateModeLocks() {
+  for (const tab of document.querySelectorAll('[data-mode]')) {
+    const mode = tab.dataset.mode;
+    tab.disabled = soundBusy || (captureLocked && mode !== 'record') || (busy && mode !== 'captions' && (source === 'record' || mode !== source));
+  }
+}
+
+let estimateWorker;
+let matchSettingsState = 'new';
+const initialMatchSettings = matchControls.settings();
+
+function stopEstimate() {
+  estimateWorker?.terminate();
+  estimateWorker = undefined;
+  $('match-preview').disabled = $('match-generate').disabled = recorderBusy;
+}
+
+function markMatchEdited() {
+  stopEstimate();
+  matchSettingsState = 'edited';
+  $('match-estimate-note').textContent = 'Using your adjustments.';
+}
+
+function estimateRecording(track) {
+  stopEstimate();
+  if (!track?.cues.length) return;
+  $('match-estimate-note').textContent = 'Estimating delivery from the recording…';
+  const finish = values => {
+    stopEstimate();
+    matchSettingsState = 'estimated';
+    matchControls.restore({ ...(values ?? initialMatchSettings), voice: $('match-voice').value });
+    $('match-estimate-note').textContent = values
+      ? 'Estimated from the recording. Emotion is a suggested style based on pitch, pace and loudness.'
+      : 'Using default delivery settings. Adjust them here or try estimating again.';
+  };
+  try {
+    const pending = new Worker(new URL('./recording-estimates.js', import.meta.url), { type: 'module' });
+    estimateWorker = pending;
+    $('match-preview').disabled = $('match-generate').disabled = true;
+    pending.onmessage = ({ data }) => { if (estimateWorker === pending) finish(data); };
+    pending.onerror = () => { if (estimateWorker === pending) finish(null); };
+    pending.postMessage({ blob: track.blob, cues: track.cues });
+  } catch { finish(null); }
+}
+$('match-estimate').onclick = () => estimateRecording(tracks.record);
+
 const recorder = setupRecorder({
-  onBusy(value) { recorderBusy = value; projectUI?.setBusy(busy || recorderBusy); },
+  onBusy(value) { recorderBusy = value; $('match-preview').disabled = $('match-generate').disabled = value || Boolean(estimateWorker); projectUI?.setBusy(busy || recorderBusy || soundBusy); },
   publish(track) {
     const sameAudio = track === tracks.record;
+    if (!track.cues.length && !sameAudio) {
+      if ($('match-preview-slot').contains(previewPlayer)) clearPreview();
+      stopEstimate();
+      matchSettingsState = 'new';
+      matchControls.restore({ ...initialMatchSettings, voice: $('match-voice').value });
+      showMatched(null);
+      $('match-status').textContent = '';
+    }
+    if (track.cues.length && matchSettingsState !== 'edited' && (!sameAudio || matchSettingsState === 'new')) {
+      estimateRecording(track);
+    }
     tracks.record = track;
     if (source !== 'record') return;
     if (!sameAudio) displayTrack();
@@ -69,7 +174,8 @@ const recorder = setupRecorder({
     }
   },
   lockCapture(locked) {
-    for (const mode of ['voice', 'captions']) document.querySelector('[data-mode="' + mode + '"]').disabled = locked;
+    captureLocked = locked;
+    updateModeLocks();
     document.querySelector('.monitor').inert = locked;
     if (locked) {
       $('player').pause();
@@ -80,38 +186,28 @@ const recorder = setupRecorder({
 });
 
 function status(message = '', error = false) {
+  if (source === 'record' && !$('match-timing').hidden) {
+    $('match-status').textContent = message;
+    $('match-status').classList.toggle('error', error);
+    $('feedback').textContent = '';
+    return;
+  }
   $('feedback').textContent = message;
   $('feedback').classList.toggle('error', error);
 }
-let variationSeed = 0;
-function variationSettings() {
-  return { volume: $('volume-variation').value, repeat: $('repeat-words').checked,
-    slow: $('slow-phrases').checked, seed: variationSeed };
-}
-
-function updateVariation() {
-  const variation = variationSettings();
-  $('shuffle-delivery').disabled = variation.volume === 'off' && !variation.repeat && !variation.slow;
-  count();
-}
-
-for (const id of ['volume-variation', 'repeat-words', 'slow-phrases']) $(id).onchange = updateVariation;
-$('shuffle-delivery').onclick = () => {
-  variationSeed = crypto.getRandomValues(new Uint32Array(1))[0];
-  rememberVoiceSettings();
-  count();
-  status('New variation selected. Preview or generate to hear it.');
-};
-
 function count() {
   const text = $('text').value;
   $('counter').textContent = text.length.toLocaleString('en-AU') + ' / ' + scriptLimit.toLocaleString('en-AU');
-  const { emotion, intensity } = expression.settings();
+  const { emotion, intensity, variation } = narrationControls.settings();
   const baseSpeed = Number($('speed').value) * delivery(emotion, intensity).pace;
   try {
-    const plan = text.trim() && text !== blankScript ? narrationPlan(text, false, variationSettings()) : [];
+    const plan = text.trim() && text !== blankScript ? narrationPlan(text, false, variation) : [];
     let seconds = 0;
     for (const part of plan) {
+      if (part.sound) {
+        seconds += (sounds.snapshot()[part.sound] ?? soundSamples[part.sound]).duration;
+        continue;
+      }
       seconds += part.pause ?? part.text.split(/\s+/).length / (2.5 * phraseSpeed(baseSpeed, part));
     }
     $('estimate').textContent = '~' + Math.ceil(seconds) + ' sec';
@@ -139,11 +235,6 @@ function replaceScript(text) {
   $('text').focus();
 }
 $('text').oninput = count;
-$('speed').oninput = () => {
-  $('speed-out').value = Number($('speed').value).toFixed(2) + '×';
-  count();
-};
-$('volume').oninput = () => { $('volume-out').value = $('volume').value + '%'; };
 $('insert-pause').onclick = () => {
   const input = $('text');
   const cursor = input.selectionEnd;
@@ -188,6 +279,14 @@ $('selection').onclick = () => {
 for (const tab of document.querySelectorAll('[data-mode]')) {
   tab.onclick = () => {
     const mode = tab.dataset.mode;
+    sounds.stop();
+    if (mode === 'voice' || mode === 'dialogue' || (mode === 'captions' && source === 'record')) {
+      $(mode === 'captions' ? 'record-sounds' : mode + '-sounds').append($('sound-library'));
+    }
+    if (mode !== 'captions') {
+      matchedPlayer.pause();
+      if ($('match-preview-slot').contains(previewPlayer)) previewPlayer.pause();
+    }
     if (mode !== 'captions' && mode !== source) {
       previewPlayer.pause();
       source = mode;
@@ -212,6 +311,7 @@ function highlightCue(time) {
 }
 function renderCaptions() {
   activeCue = -1;
+  $('match-timing').hidden = source !== 'record' || !cues.length;
   if (!cues.length) {
     $('caption-results').hidden = true;
     $('cues').replaceChildren();
@@ -220,6 +320,7 @@ function renderCaptions() {
   }
   $('caption-hint').textContent = 'Select a timestamp to hear the narration. Edit the caption text before exporting.';
   $('caption-results').hidden = false;
+  const language = $('caption-locale').value;
   $('cues').replaceChildren(...cues.map((cue, index) => {
     const row = document.createElement('div');
     row.className = 'cue';
@@ -229,34 +330,57 @@ function renderCaptions() {
     time.onclick = () => monitor.audition(cue.start);
     const edit = document.createElement('textarea');
     edit.rows = 2;
-    edit.value = cue.text;
+    edit.onfocus = () => { captionEditor = edit; };
+    edit.lang = language === 'original' ? 'en' : language;
+    edit.value = captionText(cue, language);
     edit.setAttribute('aria-label', 'Caption ' + (index + 1));
-    edit.oninput = () => { cue.text = edit.value; };
+    edit.oninput = () => {
+      if (language === 'original') cue.text = edit.value;
+      else {
+        cue.edits ??= {};
+        cue.edits[language] = edit.value;
+      }
+    };
     row.append(time, edit);
     return row;
   }));
 }
+$('caption-locale').onchange = () => {
+  renderCaptions();
+  highlightCue($('player').currentTime);
+};
 $('export-captions').onclick = () => {
-  const blank = cues.findIndex(cue => !cue.text.trim());
+  const language = $('caption-locale').value;
+  const blank = cues.findIndex(cue => !captionText(cue, language).trim());
   if (blank >= 0) {
     $('cues').children[blank].querySelector('textarea').focus();
     return status('Enter text for caption ' + (blank + 1) + ' before exporting.', true);
   }
   const format = $('format').value;
-  const blob = new Blob([captionsFile(cues, format)], { type: format === 'VTT' ? 'text/vtt;charset=utf-8' : 'application/x-subrip;charset=utf-8' });
+  const blob = new Blob([captionsFile(cues, format, language)], { type: format === 'VTT' ? 'text/vtt;charset=utf-8' : 'application/x-subrip;charset=utf-8' });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
-  link.download = fileName + '.' + format.toLowerCase();
+  link.download = captionFilename(fileName, format, language);
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   status('Caption file exported.');
 };
 
 function generating(value, preview = false) {
-  monitor.setLoading(value ? (preview ? 'Generating voice preview…' : 'Generating voiceover…') : '');
+  const inDialogue = source === 'dialogue';
+  const label = preview ? 'Generating voice preview…' : inDialogue ? 'Generating dialogue…' : 'Generating voiceover…';
+  monitor.setLoading(value ? label : '');
   busy = value;
-  projectUI?.setBusy(busy || recorderBusy);
-  document.querySelector('[data-mode=record]').disabled = value;
+  $('sound-controls').disabled = value || soundBusy;
+  projectUI?.setBusy(busy || recorderBusy || soundBusy);
+  updateModeLocks();
+  if (source === 'record') {
+    $('match-generate').textContent = value ? 'Cancel generation' : 'Generate matched voiceover';
+    $('match-controls').disabled = $('caption-locale').disabled = value;
+    $('cues').inert = value;
+  }
+  $('dialogue-editor').disabled = value;
+  $('generate-dialogue').textContent = value && inDialogue ? 'Cancel generation' : 'Generate dialogue';
   $('generate').innerHTML = icon(value ? 'cancel' : 'wave') + (value ? 'Cancel generation' : 'Generate voiceover');
   for (const id of ['voice', 'speed', 'pitch', 'tts-expression', 'variation-controls', 'volume', 'fade-in', 'fade-out', 'preview', 'text', 'sample', 'selection', 'import-text', 'insert-pause', 'pause-duration']) {
     $(id).disabled = value;
@@ -267,16 +391,31 @@ function resetWorker() {
   worker = undefined;
   generating(false);
 }
-function generate(preview) {
+function generate(preview, previewSpeaker) {
+  if (soundBusy) return status('Wait for the audio clip to finish loading.');
+  sounds.stop();
   if (busy) {
     resetWorker();
     return status('Generation cancelled.');
   }
-  const draft = $('text').value;
+  const inDialogue = source === 'dialogue';
+  const matching = source === 'record';
+  let timedCues;
+  if (matching) {
+    if (recorderBusy || !cues.length) return;
+    timedCues = cues.map(({ start, end, ...cue }) => ({ start, end, text: captionText(cue, $('caption-locale').value).trim() }));
+    const blank = (preview ? timedCues.slice(0, 1) : timedCues).findIndex(cue => !cue.text);
+    if (blank >= 0) {
+      $('cues').children[blank].querySelector('textarea').focus();
+      return status('Enter text for caption ' + (blank + 1) + ' before generating.', true);
+    }
+    matchedPlayer.pause();
+  }
+  const draft = inDialogue ? $('dialogue-text').value : $('text').value;
   const text = (draft === blankScript ? '' : draft.trim()) || (preview ? sample : '');
-  if (!text) {
-    $('text').focus();
-    return status('Enter a script or choose Use sample to generate a voiceover.', true);
+  if (!matching && !text) {
+    $(inDialogue ? 'dialogue-text' : 'text').focus();
+    return status(inDialogue ? 'Write a dialogue or use the selected theme’s starter.' : 'Enter a script or choose Use sample to generate a voiceover.', true);
   }
   try {
     previewPlayer.pause();
@@ -292,30 +431,47 @@ function generate(preview) {
       if (data.type === 'ready') {
         if (preview) {
           const previous = previewUrl;
-          previewUrl = URL.createObjectURL(data.blob);
+          const url = URL.createObjectURL(data.blob);
+          previewUrl = url;
+          const label = matching ? 'First caption preview' : previewSpeaker ? 'First line for ' + previewSpeaker : 'Voice preview';
+          const speakerPreview = $('speaker-preview');
+          speakerPreview.hidden = !previewSpeaker;
+          speakerPreview.querySelector('figcaption').textContent = label;
+          const slot = matching ? $('match-preview-slot') : previewSpeaker ? speakerPreview : $('voice-preview-slot');
+          slot.append(previewPlayer);
+          previewPlayer.setAttribute('aria-label', label);
           previewPlayer.src = previewUrl;
           previewPlayer.hidden = false;
           if (previous) URL.revokeObjectURL(previous);
           generating(false);
-          status('Voice preview ready.');
-          previewPlayer.play().catch(() => {});
+          status(label + ' ready.');
+          previewPlayer.play().catch(error => {
+            if (error.name === 'NotAllowedError' && previewUrl === url && !busy) status('Press play to hear the preview.');
+          });
           return;
         }
-        tracks.voice = { ...data, name: 'sano-local-tts-' + $('voice').value.slice(3) + '-narration' };
-        if (source === 'voice') displayTrack();
+        if (matching) {
+          showMatched({ ...data, name: fileName + '-' + $('match-voice').value + '-matched' });
+          generating(false);
+          status('Matched voiceover ready.');
+          if (autoplay.checked) matchedPlayer.play().catch(() => {});
+          return;
+        }
+        const name = inDialogue ? 'sano-local-tts-dialogue' : 'sano-local-tts-' + voiceName($('voice').value).toLowerCase().replaceAll(' ', '-') + '-narration';
+        tracks[source] = { ...data, name };
+        displayTrack();
         generating(false);
-        status('Voiceover and captions are ready.');
-        if (source === 'voice' && autoplay.checked) monitor.autoplay();
+        status(inDialogue ? 'Dialogue and captions are ready.' : 'Voiceover and captions are ready.');
+        if (autoplay.checked) monitor.autoplay();
       }
     };
     worker.onerror = event => {
       resetWorker();
       status('The voice engine could not start. ' + (event.message || 'Reload and try again.'), true);
     };
-    worker.postMessage({
-      ...expression.settings(), variation: variationSettings(), text, preview, voice: $('voice').value, speed: Number($('speed').value),
-      pitch: Number($('pitch').value), volume: Number($('volume').value),
-      fadeIn: Number($('fade-in').value), fadeOut: Number($('fade-out').value)
+    if (matching) worker.postMessage({ sounds: sounds.snapshot(), soundMixes: sounds.mixSettings(), ...renderSettings(matchControls.settings()), duration: tracks.record.duration, cues: timedCues, preview });
+    else worker.postMessage({
+      sounds: sounds.snapshot(), soundMixes: sounds.mixSettings(), ...renderSettings(readVoiceSettings()), speakers: inDialogue ? dialogue.snapshot().speakers : null, text, preview, previewSpeaker
     });
   } catch (error) {
     resetWorker();
@@ -324,24 +480,39 @@ function generate(preview) {
 }
 
 const autoplay = $('autoplay');
-const autoplayKey = 'sano-local-tts.autoplay';
-try {
-  autoplay.checked = localStorage.getItem(autoplayKey) === 'true';
-} catch { /* Browser storage is optional. */ }
-autoplay.onchange = () => {
-  try { localStorage.setItem(autoplayKey, String(autoplay.checked)); }
-  catch { /* The checkbox still applies for this session. */ }
-};
+const repeatPlayback = $('repeat-playback');
+for (const option of [autoplay, repeatPlayback]) {
+  const key = 'sano-local-tts.' + option.id;
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved === 'true' || saved === 'false') option.checked = saved === 'true';
+  } catch { /* Use the checkbox default when storage is unavailable. */ }
+  option.addEventListener('change', () => {
+    try { localStorage.setItem(key, String(option.checked)); }
+    catch { /* The choice still applies for this session. */ }
+  });
+}
+function updateRepeatPlayback() {
+  $('player').loop = matchedPlayer.loop = repeatPlayback.checked;
+}
+repeatPlayback.addEventListener('change', updateRepeatPlayback);
+updateRepeatPlayback();
 
+$('generate-dialogue').onclick = () => generate(false);
+$('match-generate').onclick = () => generate(false);
+$('match-preview').onclick = () => generate(true);
 $('generate').onclick = () => generate(false);
 $('preview').onclick = () => generate(true);
 
-const voiceSettingIds = ['voice', 'speed', 'pitch', 'volume', 'fade-in', 'fade-out'];
 const voiceStorageKey = 'open-local-tts.voice-settings.v1';
 
 function readVoiceSettings() {
-  const controls = Object.fromEntries(voiceSettingIds.map(id => [id, $(id).value]));
-  return { ...controls, ...expression.settings(), variation: variationSettings() };
+  return narrationControls.settings();
+}
+
+function renderSettings(settings) {
+  return { ...settings, speed: Number(settings.speed), pitch: Number(settings.pitch), volume: Number(settings.volume),
+    fadeIn: Number(settings['fade-in']), fadeOut: Number(settings['fade-out']) };
 }
 
 function rememberVoiceSettings() {
@@ -355,51 +526,56 @@ function rememberVoiceSettings() {
 
 function snapshotPage() {
   return {
-    script: $('text').value, settings: { ...readVoiceSettings(), 'pause-duration': $('pause-duration').value, format: $('format').value },
+    sounds: sounds.snapshot(), soundMixes: sounds.mixSettings(), script: $('text').value, settings: { ...readVoiceSettings(), 'pause-duration': $('pause-duration').value, format: $('format').value, captionLocale: $('caption-locale').value },
     source, mode: document.querySelector('[data-mode][aria-pressed=true]').dataset.mode,
-    voice: tracks.voice, record: tracks.record, recorder: recorder.snapshot()
+    conversation: dialogue.snapshot(), dialogue: tracks.dialogue, voice: tracks.voice, record: tracks.record, recorder: recorder.snapshot(),
+    matched: matchedTrack, matchVoice: $('match-voice').value, matchSettings: matchSettingsState === 'new' ? null : matchControls.settings()
   };
 }
 
 function applyVoiceSettings(settings) {
-  for (const id of voiceSettingIds) $(id).value = settings[id];
-  const variation = settings.variation ?? defaultVariation;
-  variationSeed = variation.seed;
-  $('volume-variation').value = variation.volume;
-  $('repeat-words').checked = variation.repeat;
-  $('slow-phrases').checked = variation.slow;
-  updateVariation();
-  expression.restore(settings);
-  $('speed').oninput();
-  $('volume').oninput();
+  narrationControls.restore(settings);
+  count();
 }
 
-function restorePage(page) {
-  pageRevision++;
+function clearPreview() {
   previewPlayer.pause();
   previewPlayer.removeAttribute('src');
   previewPlayer.load();
   previewPlayer.hidden = true;
+  $('speaker-preview').hidden = true;
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = undefined;
+}
+
+function restorePage(page) {
+  pageRevision++;
+  clearPreview();
+  sounds.restore(page.sounds, page.soundMixes);
   setEditorScript(page.script);
   $('pause-duration').value = page.settings['pause-duration'];
   $('format').value = page.settings.format;
+  $('caption-locale').value = page.settings.captionLocale ?? 'original';
   applyVoiceSettings(page.settings);
+  dialogue.restore(page.conversation);
+  tracks.dialogue = page.dialogue;
   tracks.voice = page.voice;
   tracks.record = page.record;
+  showMatched(page.matched);
+  stopEstimate();
+  matchSettingsState = page.matchSettings ? 'edited' : 'new';
+  matchControls.restore({ ...(page.matchSettings ?? initialMatchSettings), voice: page.matchVoice ?? page.settings.voice });
+  $('match-estimate-note').textContent = page.matchSettings ? 'Using the settings saved with this page.' : '';
+  $('match-status').textContent = '';
   source = page.source;
   recorder.restore(page.record, page.recorder);
+  if (!page.matchSettings) estimateRecording(page.record);
   displayTrack();
   document.querySelector('[data-mode="' + page.mode + '"]').click();
   status();
 }
 
 const emotionNames = [...$('tts-expression').querySelector('select').options].map(option => option.value);
-
-function validExpression(value) {
-  return value && emotionNames.includes(value.emotion) && Number.isInteger(value.intensity) && value.intensity >= 0 && value.intensity <= 100;
-}
 
 function validControl(id, value) {
   const control = $(id);
@@ -414,11 +590,12 @@ function validVoiceSettings(settings) {
     voiceSettingIds.every(id => validControl(id, settings[id]));
 }
 
-function validPageSettings(settings, savedRecorder) {
+function validPageSettings(settings, savedRecorder, matchSettings) {
+  if (matchSettings != null && !validVoiceSettings(matchSettings)) return false;
   if (!validVoiceSettings(settings) || !validExpression(savedRecorder.expression)) return false;
   const [name, amount] = String(savedRecorder.appliedStyle).split('-');
   if (savedRecorder.appliedStyle !== 'Neutral' && !(emotionNames.includes(name) && Number(amount) > 0 && Number(amount) <= 100 && savedRecorder.appliedStyle === name + '-' + Number(amount))) return false;
-  return validControl('pause-duration', settings['pause-duration']) && validControl('format', settings.format);
+  return (settings.captionLocale === undefined || validControl('caption-locale', settings.captionLocale)) && validControl('pause-duration', settings['pause-duration']) && validControl('format', settings.format);
 }
 
 try {
@@ -428,6 +605,7 @@ try {
   // Missing or unreadable preferences leave the editor's initial values in place.
 }
 let voiceDefaults = readVoiceSettings();
+$('match-voice').value = voiceDefaults.voice;
 document.querySelector('#voice-panel .settings').addEventListener('input', rememberVoiceSettings);
 
 $('text').maxLength = scriptLimit;
@@ -437,5 +615,5 @@ count();
 projectUI = setupProject({
   snapshot: snapshotPage, restore: restorePage, validateSettings: validPageSettings,
   getVoiceDefaults: () => voiceDefaults,
-  stopPlayback() { $('player').pause(); previewPlayer.pause(); }
+  stopPlayback() { sounds.stop(); $('player').pause(); previewPlayer.pause(); matchedPlayer.pause(); }
 });

@@ -1,4 +1,4 @@
-import { wavBlob, waveform, clock } from './audio.js';
+import { decodeMono, wavBlob, waveform, clock } from './audio.js';
 import { expressionControls } from './expression.js';
 import { icon } from './icons.js';
 
@@ -138,14 +138,7 @@ export function setupRecorder({ publish, lockCapture, review, onBusy }) {
     message('Preparing the WAV file…');
     try {
       const rate = 48000;
-      const context = new OfflineAudioContext(1, 1, rate);
-      const decoded = await context.decodeAudioData(await blob.arrayBuffer());
-      if (!decoded.length) throw new Error('No audio frames were captured.');
-      const mono = new Float32Array(decoded.length);
-      for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
-        const input = decoded.getChannelData(channel);
-        for (let i = 0; i < mono.length; i++) mono[i] += input[i] / decoded.numberOfChannels;
-      }
+      const mono = await decodeMono(blob, rate);
       lastTake = {
         name, duration: mono.length / rate, peaks: waveform([mono], mono.length),
         blob: wavBlob([mono], rate, mono.length), cues: []

@@ -1,12 +1,23 @@
-import { SoundTouch } from '@soundtouchjs/core';
+import { SoundTouch, Stretch } from '@soundtouchjs/core';
 function shiftPitch(samples, rate, semitones) {
   if (!semitones) return samples;
   const processor = new SoundTouch({ sampleRate: rate });
   processor.pitchSemitones = semitones;
+  return processMono(processor, samples, samples.length);
+}
+
+export function fitDuration(samples, rate, frames) {
+  if (samples.length === frames) return samples;
+  const processor = new Stretch({ sampleRate: rate, createBuffers: true });
+  processor.tempo = samples.length / frames;
+  return processMono(processor, samples, frames);
+}
+
+function processMono(processor, samples, frames) {
   // Keep the stereo working buffer bounded for long microphone recordings.
-  // Padding drains SoundTouch's last window; only original-length audio is kept.
+  // Padding drains the last processing window up to the requested frame count.
   const stereo = new Float32Array(8192);
-  const mono = new Float32Array(samples.length);
+  const mono = new Float32Array(frames);
   let input = 0, output = 0;
   while (output < mono.length) {
     const count = Math.min(stereo.length / 2, samples.length - input);
@@ -21,7 +32,8 @@ function shiftPitch(samples, rate, semitones) {
     processor.process();
     while (processor.outputBuffer.frameCount && output < mono.length) {
       const available = Math.min(stereo.length / 2, processor.outputBuffer.frameCount, mono.length - output);
-      processor.outputBuffer.extract(stereo, 0, available, true);
+      processor.outputBuffer.extract(stereo, 0, available);
+      processor.outputBuffer.receive(available);
       for (let i = 0; i < available; i++) mono[output++] = stereo[2 * i];
     }
   }

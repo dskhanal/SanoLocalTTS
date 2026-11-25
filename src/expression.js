@@ -7,6 +7,10 @@ const presets = {
   Excited:  { pitch: 3,    pace: 1.18, brightness: 3.5,  emphasis: 0.32 }
 };
 
+export function validExpression(value) {
+  return value && typeof value.emotion === 'string' && Object.hasOwn(presets, value.emotion) && Number.isInteger(value.intensity) && value.intensity >= 0 && value.intensity <= 100;
+}
+
 export function delivery(style = 'Neutral', intensity = 70) {
   const preset = presets[style] ?? presets.Neutral;
   const mix = Math.max(0, Math.min(100, intensity)) / 100;

@@ -1,10 +1,15 @@
+import { customSoundName, soundSamples } from './sound-samples.js';
+import { captionText } from './caption-language.js';
+
 // Explicit markers are editable in the script. An ellipsis is a one-second rest.
-export function scriptParts(script) {
+export function scriptParts(script, soundsOnly = false) {
   const parts = [];
   let start = 0;
-  for (const match of script.matchAll(/\[pause\s+(\d+(?:\.\d+)?)s\]|\.{3,}|…+/gi)) {
+  for (const match of script.matchAll(/\[pause\s+(\d+(?:\.\d+)?)s\]|\[([a-z][a-z0-9-]*)\]|\.{3,}|…+/gi)) {
+    const sound = match[2]?.toLowerCase();
+    if (sound ? !Object.hasOwn(soundSamples, sound) && !customSoundName(sound) : soundsOnly) continue;
     if (match.index > start) parts.push({ text: script.slice(start, match.index) });
-    parts.push({ pause: Number(match[1] ?? 1) });
+    parts.push(sound ? { sound } : { pause: Number(match[1] ?? 1) });
     start = match.index + match[0].length;
   }
   if (start < script.length) parts.push({ text: script.slice(start) });
@@ -12,7 +17,7 @@ export function scriptParts(script) {
 }
 
 // Each phrase is synthesised separately so its cue uses actual sample boundaries.
-export function splitScript(text) {
+export function splitScript(text, { validateWords = true } = {}) {
   const phrases = [];
   const sentences = new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text);
   for (const { segment } of sentences) {
@@ -22,12 +27,24 @@ export function splitScript(text) {
         phrases.push(phrase);
         phrase = '';
       }
-      if (word.length > 180) throw new Error('Break up the long unspaced text before generating narration.');
+      if (validateWords && word.length > 180) throw new Error('Break up the long unspaced text before generating narration.');
       phrase = phrase ? phrase + ' ' + word : word;
     }
     if (phrase) phrases.push(phrase);
   }
   return phrases;
+}
+
+export async function decodeMono(file, rate) {
+  const context = new OfflineAudioContext(1, 1, rate);
+  const decoded = await context.decodeAudioData(await file.arrayBuffer());
+  if (!decoded.length) throw new Error('No audio frames were captured.');
+  const mono = new Float32Array(decoded.length);
+  for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
+    const input = decoded.getChannelData(channel);
+    for (let i = 0; i < mono.length; i++) mono[i] += input[i] / decoded.numberOfChannels;
+  }
+  return mono;
 }
 
 export function wavBlob(chunks, rate, length) {
@@ -83,11 +100,12 @@ function stamp(seconds, separator) {
   return time.map(v => String(v).padStart(2, '0')).join(':') + separator + String(ms % 1000).padStart(3, '0');
 }
 
-export function captionsFile(cues, format) {
+export function captionsFile(cues, format, language = 'original') {
   const vtt = format === 'VTT';
-  const blocks = cues.map(({ start, end, text }, i) => {
+  const blocks = cues.map((cue, i) => {
+    const { start, end } = cue;
     const separator = vtt ? '.' : ',';
-    const content = text.trim().replace(/\s*\n\s*/g, ' ').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    const content = captionText(cue, language).trim().replace(/\s*\n\s*/g, ' ').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
     return (vtt ? '' : (i + 1) + '\n') + stamp(start, separator) + ' --> ' + stamp(end, separator) + '\n' + content;
   });
   return (vtt ? 'WEBVTT\n\n' : '') + blocks.join('\n\n') + '\n';

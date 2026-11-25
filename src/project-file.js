@@ -1,10 +1,17 @@
 import { Zip, ZipPassThrough } from 'fflate';
+import { captionText, captionFilename } from './caption-language.js';
 import { captionsFile } from './audio.js';
 
-import { scriptLimit, withDefaultPauses } from './script-delivery.js';
+import { blankScript, scriptLimit, withDefaultPauses } from './script-delivery.js';
+
+import { speakerSettings, validSpeaker } from './dialogue.js';
+import { customSoundName, soundSamples, validSoundMix } from './sound-samples.js';
+import { voiceIds } from './voices.js';
+
+import { defaultDialogueTheme, knownDialogueTheme } from './dialogue-themes.js';
 
 const format = 'open-local-tts-project';
-const version = 2;
+const version = 7;
 
 export function safeName(name) {
   return name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').replace(/^\.+|[. ]+$/g, '').trim().slice(0, 95) || 'Untitled';
@@ -27,7 +34,8 @@ export async function projectFile(project) {
     return { asset: blobs.get(track.blob), name: track.name, cues: track.cues ?? [] };
   }
   const pages = project.pages.map(page => ({
-    ...page, voice: trackRef(page.voice), record: trackRef(page.record),
+    ...page, voice: trackRef(page.voice), dialogue: trackRef(page.dialogue), record: trackRef(page.record), matched: trackRef(page.matched),
+    sounds: Object.fromEntries(Object.entries(page.sounds ?? {}).map(([name, clip]) => [name, trackRef(clip)])),
     recorder: { ...page.recorder, original: trackRef(page.recorder.original) }
   }));
   const header = JSON.stringify({ format, version, name: project.name, activePage: project.activePage, pages });
@@ -74,7 +82,7 @@ function loadAudio(encoded) {
 
 export async function openProject(file, validateSettings) {
   const data = JSON.parse(await file.text());
-  check(data?.format === format && [1, version].includes(data.version), 'Choose a supported Sano Local.TTS project JSON file.');
+  check(data?.format === format && [1, 2, 3, 4, 5, 6, version].includes(data.version), 'Choose a supported Sano Local.TTS project JSON file.');
   const title = value => typeof value === 'string' && value.trim() && value.length <= 100;
   check(title(data.name) && Array.isArray(data.pages) && data.pages.length > 0 &&
     Number.isInteger(data.activePage) && data.activePage >= 0 && data.activePage < data.pages.length &&
@@ -88,22 +96,67 @@ export async function openProject(file, validateSettings) {
     const cues = ref.cues.map(cue => {
       check(cue && typeof cue.text === 'string' && Number.isFinite(cue.start) && Number.isFinite(cue.end) &&
         cue.start >= previous && cue.end > cue.start && cue.end <= audio.duration + 0.0001, 'Invalid caption timing.');
+      if (cue.edits !== undefined) {
+        check(cue.edits && typeof cue.edits === 'object' && !Array.isArray(cue.edits) &&
+          Object.entries(cue.edits).every(([lang, text]) => ['en-US', 'en-GB'].includes(lang) && typeof text === 'string'), 'Invalid regional caption edits.');
+      }
       previous = cue.end;
-      return { start: cue.start, end: cue.end, text: cue.text };
+      return { start: cue.start, end: cue.end, text: cue.text, edits: cue.edits };
     });
     return { ...audio, name: ref.name, cues };
   }
   const pages = data.pages.map((p, index) => {
     try {
       check(p && title(p.title) && typeof p.script === 'string' && p.script.length <= (data.version === 1 ? 6000 : scriptLimit) &&
-        ['voice','record'].includes(p.source) && [p.source,'captions'].includes(p.mode), 'Invalid page contents.');
-      check(p.recorder && validateSettings(p.settings, p.recorder), 'Invalid voice or recording settings.');
+        ['voice','dialogue','record'].includes(p.source) && [p.source,'captions'].includes(p.mode), 'Invalid page contents.');
+      check(p.recorder && validateSettings(p.settings, p.recorder, p.matchSettings), 'Invalid voice or recording settings.');
+      const conversation = data.version >= 3 ? p.conversation : null;
+      if (data.version >= 3) {
+        check(conversation && typeof conversation.script === 'string' && conversation.script.length <= scriptLimit &&
+          conversation.speakers && typeof conversation.speakers === 'object' && !Array.isArray(conversation.speakers), 'Invalid dialogue script or speaker settings.');
+        if (conversation.theme === undefined) conversation.theme = defaultDialogueTheme;
+        check(knownDialogueTheme(conversation.theme), 'Unknown dialogue theme.');
+        // Version 3 used the page's delivery controls for every speaker.
+        if (data.version === 3) {
+          conversation.speakers = Object.fromEntries(Object.entries(conversation.speakers).map(
+            ([name, voice]) => [name, speakerSettings(voice, p.settings)]
+          ));
+        }
+        check(Object.entries(conversation.speakers).every(([name, settings]) => name.trim() && name.length <= 60 && validSpeaker(settings)),
+          'Invalid dialogue speaker settings.');
+      }
+      const sounds = {};
+      if (data.version >= 6) {
+        check(p.sounds && typeof p.sounds === 'object' && !Array.isArray(p.sounds), 'Invalid sound library.');
+        for (const [name, ref] of Object.entries(p.sounds)) {
+          check(Object.hasOwn(soundSamples, name) || (name.length <= 75 && customSoundName(name)), 'Unknown sound cue.');
+          const clip = restoreTrack(ref);
+          check(clip?.rate === 24000, 'Invalid sound clip.');
+          sounds[name] = clip;
+        }
+      }
+      let soundMixes = {};
+      if (data.version === 6) {
+        // Projects made before clip fades used unity gain with dry edges.
+        for (const name of [...Object.keys(soundSamples), ...Object.keys(sounds)]) {
+          soundMixes[name] = { volume: 100, fadeIn: false, fadeOut: false };
+        }
+      } else if (data.version >= 7) {
+        soundMixes = p.soundMixes ?? {};
+        check(soundMixes && typeof soundMixes === 'object' && !Array.isArray(soundMixes) &&
+          Object.entries(soundMixes).every(([name, mix]) =>
+            (Object.hasOwn(soundSamples, name) || Object.hasOwn(sounds, name)) && validSoundMix(mix)), 'Invalid sound cue settings.');
+      }
+      const dialogue = data.version >= 3 ? restoreTrack(p.dialogue) : null;
       const voice = restoreTrack(p.voice);
       const record = restoreTrack(p.record);
+      const matched = data.version >= 5 ? restoreTrack(p.matched) : null;
+      const matchVoice = p.matchVoice ?? p.settings.voice;
+      check(voiceIds.includes(matchVoice) && (!matched || (record && matched.duration === record.duration)), 'Invalid matched voiceover.');
       const original = restoreTrack(p.recorder.original);
       check(record ? original && record.rate === 48000 && original.rate === 48000 && record.duration === original.duration : !original, 'Invalid original recording.');
       const script = data.version === 1 ? withDefaultPauses(p.script) : p.script;
-      return { title: p.title, script, settings: p.settings, mode: p.mode, source: p.source, voice, record,
+      return { title: p.title, script, sounds, soundMixes, settings: p.settings, mode: p.mode, source: p.source, voice, record, matched, matchVoice, matchSettings: p.matchSettings ?? null, dialogue, conversation: conversation ?? { theme: defaultDialogueTheme, script: blankScript, speakers: {} },
         recorder: { expression: p.recorder.expression, appliedStyle: p.recorder.appliedStyle, original } };
     } catch (error) { throw new Error('Page ' + (index + 1) + ' — ' + error.message); }
   });
@@ -130,15 +183,22 @@ export async function projectZip(project) {
   }
   await add('project.json', await projectFile(project));
   for (const [i, page] of project.pages.entries()) {
+    const language = page.settings.captionLocale ?? 'original';
     const dir = String(i + 1).padStart(3, '0') + '-' + safeName(page.title) + '/';
+    for (const [name, clip] of Object.entries(page.sounds ?? {})) {
+      await add(dir + 'sounds/' + name + '.wav', clip.blob);
+    }
     await add(dir + 'script.txt', new Blob([page.script]));
-    for (const [type, track] of [['narration', page.voice], ['recording', page.record]]) {
+    if (page.conversation.script && page.conversation.script !== blankScript) {
+      await add(dir + 'dialogue.txt', new Blob([page.conversation.script]));
+    }
+    for (const [type, track] of [['narration', page.voice], ['dialogue', page.dialogue], ['recording', page.record], ['matched-voiceover', page.matched]]) {
       if (!track) continue;
       await add(dir + type + '.wav', track.blob);
-      if (track.cues.some(cue => !cue.text.trim())) throw new Error('Complete the empty ' + type + ' caption on page ' + (i + 1) + ', or save the draft with Save JSON.');
+      if (track.cues.some(cue => !captionText(cue, language).trim())) throw new Error('Complete the empty ' + type + ' caption on page ' + (i + 1) + ', or save the draft with Save JSON.');
       if (!track.cues.length) continue;
       for (const format of ['SRT', 'VTT']) {
-        await add(dir + type + '.' + format.toLowerCase(), new Blob([captionsFile(track.cues, format)]));
+        await add(dir + captionFilename(type, format, language), new Blob([captionsFile(track.cues, format, language)]));
       }
     }
   }

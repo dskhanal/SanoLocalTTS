@@ -25,6 +25,7 @@
     "phonemizer": "1.2.1"
   },
   "devDependencies": {
+    "cmu-pronouncing-dictionary": "3.0.0",
     "office-addin-dev-certs": "^2.0.3",
     "office-addin-manifest": "3.0.1",
     "vite": "6.4.5"
