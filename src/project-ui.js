@@ -16,7 +16,11 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     page.matchVoice = page.settings.voice;
     return { ...page, title };
   }
-  let project = { name: 'Untitled project', pages: [blankPage('Page 1')], activePage: 0 };
+  const newWorkspace = () => ({ name: 'Untitled project', pages: [blankPage('Page 1')], activePage: 0 });
+  let standalone = newWorkspace();
+  standalone.pages[0].mode = standalone.pages[0].source = 'record';
+  let editorProject = newWorkspace();
+  let project = standalone;
   const newId = () => globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
   let projectId = newId();
   function read(request) {
@@ -42,6 +46,8 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
   }
   function checkpoint() { Object.assign(current(), snapshot()); }
   const draftKey = 'sano-local-tts.page-scripts.v1';
+  const standaloneKey = 'sano-local-tts.standalone.v1';
+  const modeKey = 'sano-local-tts.project-mode.v1';
   let timer, lastDraft, database, dirty = false, initializing = true;
   const storageError = 'Whole-project autosave unavailable. Save project JSON to keep your audio and settings.';
   function saveDraft(savedExpanded = expanded) {
@@ -66,9 +72,16 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
         const pages = project.pages.slice();
         pages[project.activePage] = { ...current(), ...page };
         const tx = database.transaction(['projects', 'catalog', 'session'], 'readwrite');
-        tx.objectStore('projects').put({ project: { ...project, pages }, expanded: savedExpanded, listExpanded }, projectId);
-        tx.objectStore('catalog').put({ id: projectId, name: project.name, pages: pages.length, updated: Date.now() });
-        tx.objectStore('session').put(projectId, 'active');
+        const session = tx.objectStore('session');
+        const saved = { project: { ...project, pages }, expanded: savedExpanded, listExpanded };
+        if (expanded) {
+          tx.objectStore('projects').put(saved, projectId);
+          tx.objectStore('catalog').put({ id: projectId, name: project.name, pages: pages.length, updated: Date.now() });
+          session.put(projectId, 'active');
+        } else {
+          session.put(saved, 'standalone');
+        }
+        session.put(expanded, 'projectMode');
         committed = new Promise(resolve => {
           tx.oncomplete = () => resolve(true);
           tx.onabort = () => {
@@ -84,7 +97,8 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     }
     if (draft === lastDraft) return committed;
     try {
-      localStorage.setItem(draftKey, draft);
+      localStorage.setItem(expanded ? draftKey : standaloneKey, draft);
+      localStorage.setItem(modeKey, String(expanded));
       lastDraft = draft;
       if (!database) notice(storageError);
     } catch {
@@ -277,8 +291,8 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     }));
   }
   function draw() {
-    $('project-mode').setAttribute('aria-expanded', String(expanded));
-    $('project-mode-label').textContent = expanded ? 'Hide project tools' : project.pages.length > 1 ? 'Project · Page ' + position() : 'Project mode';
+    $('project-mode').setAttribute('aria-checked', String(expanded));
+    $('project-mode-label').textContent = expanded ? 'Project workspace on' : 'Project workspace off';
     $('project-tools').hidden = $('project-sidebar').hidden = !expanded;
     $('project-name').value = project.name;
     $('page-name').value = current().title;
@@ -307,7 +321,40 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
   $('page-search').oninput = drawPages;
   $('previous-page').onclick = () => selectPage(project.activePage - 1);
   $('next-page').onclick = () => selectPage(project.activePage + 1);
-  $('project-mode').onclick = () => { checkpoint(); expanded = !expanded; notice(); draw(); if (expanded) onProjectOpened(); };
+  function switchWorkspace() {
+    stopPlayback();
+    if (expanded) editorProject = project;
+    else standalone = project;
+    expanded = !expanded;
+    project = expanded ? editorProject : standalone;
+    lastDraft = undefined;
+    $('project-tools').hidden = !expanded;
+    $('page-search').value = '';
+    restore(current());
+    draw();
+    if (expanded) onProjectOpened();
+  }
+  $('project-mode').onclick = () => run('Switching workspace…', async () => {
+    let copyWork = false;
+    if (!expanded && hasWork()) {
+      const dialog = $('workspace-dialog');
+      dialog.returnValue = 'cancel';
+      const choice = new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }));
+      dialog.showModal();
+      const action = await choice;
+      if (action === 'cancel') return notice();
+      copyWork = action === 'create';
+    }
+    dirty = true;
+    await saveDraft();
+    if (copyWork) {
+      editorProject = structuredClone(standalone);
+      projectId = newId();
+    }
+    switchWorkspace();
+    await saveDraft();
+    notice();
+  });
   $('project-name').oninput = () => { project.name = $('project-name').value.trim() || 'Untitled project'; };
   $('project-name').onblur = () => { $('project-name').value = project.name; };
   $('page-name').oninput = () => {
@@ -360,12 +407,12 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
       const blob = await (zip ? projectZip(project) : projectFile(project));
       if (!zip) {
         dirty = true;
-        const saved = await saveDraft(close ? false : expanded);
+        const saved = await saveDraft();
         download(blob, datedSuffix('.json'));
         if (!saved) return notice('JSON downloaded. Browser storage was unavailable, so the project remains open.');
         if (close) {
-          expanded = false;
-          draw();
+          switchWorkspace();
+          await saveDraft();
         }
         return notice('Project saved in this browser and downloaded as JSON.');
       }
@@ -717,8 +764,11 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
   };
   function restoreScripts() {
     try {
-      const raw = localStorage.getItem(draftKey);
-      if (raw) {
+      const projectDraft = localStorage.getItem(draftKey);
+      const standaloneDraft = localStorage.getItem(standaloneKey);
+      const mode = localStorage.getItem(modeKey);
+      for (const [key, raw] of [[draftKey, projectDraft], [standaloneKey, standaloneDraft]]) {
+        if (!raw) continue;
         const saved = JSON.parse(raw);
         const modes = ['voice', 'dialogue', 'record'];
         if (!Array.isArray(saved.pages) || !Number.isInteger(saved.activePage) || !saved.pages[saved.activePage] ||
@@ -726,7 +776,7 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
               typeof page.script === 'string' && page.script.length <= scriptLimit &&
               (page.dialogue === undefined || (typeof page.dialogue === 'string' && page.dialogue.length <= scriptLimit)) &&
               modes.includes(page.source) && [...modes, 'captions'].includes(page.mode))) throw new Error();
-        project = { name: saved.name, activePage: saved.activePage, pages: saved.pages.map(draft => {
+        const workspace = { name: saved.name, activePage: saved.activePage, pages: saved.pages.map(draft => {
           const page = blankPage(draft.title);
           page.script = draft.script;
           page.conversation.script = draft.dialogue ?? draft.script;
@@ -734,11 +784,14 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
           page.mode = draft.mode;
           return page;
         }) };
-        expanded = Boolean(saved.expanded);
-        lastDraft = raw;
-        restore(current());
-        draw();
+        if (key === draftKey) editorProject = workspace;
+        else standalone = workspace;
+        if (mode === null && key === draftKey) expanded = Boolean(saved.expanded);
       }
+      if (mode !== null) expanded = mode === 'true';
+      project = expanded ? editorProject : standalone;
+      restore(current());
+      draw();
     } catch {
       notice('Could not restore the browser draft.');
     }
@@ -770,11 +823,18 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
       });
       const active = await read(database.transaction('session').objectStore('session').get('active'));
       const saved = active && await read(database.transaction('projects').objectStore('projects').get(active));
-      if (saved) projectId = active;
-      if (saved) {
-        project = saved.project;
-        expanded = saved.expanded;
-        setListExpanded(saved.listExpanded !== false);
+      const session = database.transaction('session').objectStore('session');
+      const [single, mode] = await Promise.all([read(session.get('standalone')), read(session.get('projectMode'))]);
+      if (saved || single || mode !== undefined) {
+        if (saved) {
+          projectId = active;
+          editorProject = saved.project;
+          setListExpanded(saved.listExpanded !== false);
+        }
+        if (single) standalone = single.project;
+        expanded = mode ?? Boolean(saved?.expanded);
+        project = expanded ? editorProject : standalone;
+        $('project-tools').hidden = !expanded;
         restore(current());
         draw();
         if (expanded) onProjectOpened();

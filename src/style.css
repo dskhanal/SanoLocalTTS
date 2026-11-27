@@ -319,11 +319,11 @@ footer a:hover { color: var(--ink) }
 .prompt-controls input[type=range] { width: 9rem }
 .prompt-controls output { font: 12px var(--mono) }
 
-#open-dialog, #pptx-dialog { width: min(25rem, 94vw); padding: 22px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink) }
+#workspace-dialog, #open-dialog, #pptx-dialog { width: min(25rem, 94vw); padding: 22px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink) }
 .project-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem }
 .project-dialog-heading h2 { margin: 0 }
 .project-dialog-heading button { padding: 0; width: 40px; height: 40px; font-size: 1.4rem; line-height: 1 }
-#open-dialog::backdrop, #pptx-dialog::backdrop { background: #18221c66 }
+#workspace-dialog::backdrop, #open-dialog::backdrop, #pptx-dialog::backdrop { background: #18221c66 }
 #pptx-form, #pptx-form label { display: grid; gap: 6px }
 #pptx-form { gap: 14px }
 #pptx-form label { font-size: 13px; font-weight: 600 }
@@ -418,3 +418,12 @@ footer a:hover { color: var(--ink) }
   .chapter-actions > button { grid-column: 1 / -1 }
 }
 #saved-projects > div > div { grid-column: 1 / -1 }
+
+.mode-track { display: inline-flex; align-items: center; width: 32px; height: 18px; padding: 2px; border-radius: 12px; background: var(--muted) }
+.mode-track::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: white }
+#project-mode[aria-checked="false"]:enabled { color: var(--muted); background: transparent }
+#project-mode[aria-checked="true"]:enabled { border-color: #52763b; color: #334f28; background: #edf3e8 }
+#project-mode[aria-checked="true"] .mode-track { background: #52763b }
+#project-mode[aria-checked="true"] .mode-track::before { transform: translateX(14px) }
+@media (prefers-reduced-motion: no-preference) { .mode-track::before { transition: transform .16s ease } }
+#workspace-dialog p { margin: 12px 0 16px }

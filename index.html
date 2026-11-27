@@ -19,7 +19,7 @@
   </div></header>
   <main>
     <div id="editor-page">
-    <header class="page-head"><div class="project-heading"><h1>Voiceover studio<span>.</span></h1><button id="project-mode" class="secondary" aria-expanded="false" aria-controls="project-tools"><i data-icon="pages"></i><span id="project-mode-label">Project mode</span></button></div>
+    <header class="page-head"><div class="project-heading"><h1>Voiceover studio<span>.</span></h1><button id="project-mode" class="secondary" role="switch" aria-label="Project workspace" aria-checked="false" aria-controls="project-tools"><span class="mode-track" aria-hidden="true"></span><span id="project-mode-label">Project workspace off</span></button></div>
       <p>Generate voiceovers or record your own audio with timed captions.</p></header>
     <fieldset id="project-tools" class="card project-tools" aria-label="Project controls" hidden>
       <div class="project-bar"><label>Project name<input id="project-name" value="Untitled project" maxlength="100"></label>
@@ -29,6 +29,13 @@
           <button id="save-project-only" class="secondary">Save</button><button id="save-project" class="secondary">Save and Close</button><button aria-controls="downloads-page" id="download-package" class="secondary"><i data-icon="download"></i>Download / Publish</button></div>
       </div>
     </fieldset>
+    <dialog id="workspace-dialog" aria-labelledby="workspace-heading">
+      <form method="dialog">
+        <div class="project-dialog-heading"><h2 id="workspace-heading">Copy your standalone work into a new project?</h2><button type="submit" class="secondary" value="cancel" aria-label="Stay in standalone mode">×</button></div>
+        <p>Your original stays in the standalone workspace.</p>
+        <div class="actions"><button class="primary" value="create">Create project from copy</button><button class="secondary" value="continue">Open workspace without copying</button></div>
+      </form>
+    </dialog>
     <dialog id="open-dialog" aria-labelledby="open-heading">
       <div class="project-dialog-heading">
         <h2 id="open-heading">Open project</h2>
@@ -396,7 +403,7 @@
         <dt>Caption or revoice a recording</dt>
         <dd>Under <strong>Record audio</strong>, record a take or open an audio file. Once transcription finishes, select <strong>Edit audio</strong> to find word and sound timings and open <strong>Script to keep</strong>, or <strong>Review captions</strong> to edit the caption text. To hear those edits in a new voice, choose a replacement voice under <strong>Match recording timing</strong> and preview the first caption before generating the full track.</dd>
         <dt>Export or save your work</dt>
-        <dd>Use <strong>Export audio</strong> for a WAV or <strong>Export captions</strong> for SRT or VTT. In <strong>Project mode</strong>, choose <strong>Save</strong> to save in this browser and download a JSON copy. Choose <strong>Save and Close</strong> to also close Project Mode, or <strong>Download / Publish</strong> to choose a full project ZIP or a chapters ZIP.</dd>
+        <dd>Use <strong>Export audio</strong> for a WAV or <strong>Export captions</strong> for SRT or VTT. In <strong>Project workspace</strong>, choose <strong>Save</strong> to save in this browser and download a JSON copy. Choose <strong>Save and Close</strong> to return to standalone work, or <strong>Download / Publish</strong> to choose a full project ZIP or a chapters ZIP.</dd>
       </dl>
     </details>
     </div>
