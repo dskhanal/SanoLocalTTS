@@ -11,7 +11,7 @@ const cert=process.env.KOKORO_CERT || path.join(certRoot,'localhost.crt');
 const key=process.env.KOKORO_KEY || path.join(certRoot,'localhost.key');
 if(!fs.existsSync(path.join(dist,'index.html'))) throw new Error('dist/index.html is missing. Run npm run build.');
 if(!fs.existsSync(cert)||!fs.existsSync(key)) throw new Error('Trusted localhost certificate missing. Run npm run certs or .\\setup.ps1.');
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.wasm':'application/wasm','.json':'application/json','.png':'image/png','.svg':'image/svg+xml'};
+const types={'.webmanifest':'application/manifest+json','.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.wasm':'application/wasm','.json':'application/json','.png':'image/png','.svg':'image/svg+xml'};
 const server=https.createServer({cert:fs.readFileSync(cert),key:fs.readFileSync(key)},(req,res)=>{
   const url=new URL(req.url,'https://localhost');
   let rel=decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';

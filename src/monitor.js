@@ -11,10 +11,30 @@ export function setupMonitor(onTime, onError) {
   const rewind = byId('rewind');
   const forward = byId('forward');
   const seek = byId('seek');
+  const link = byId('download');
+  const exportDialog = byId('audio-export');
+  const filename = byId('audio-filename');
   let track;
   let objectUrl;
   let frame;
   let ticks = 0;
+
+  link.onclick = event => {
+    event.preventDefault();
+    if (!track) return;
+    filename.value = '';
+    filename.placeholder = link.download;
+    exportDialog.showModal();
+  };
+  byId('cancel-audio-export').onclick = () => exportDialog.close();
+  exportDialog.querySelector('form').onsubmit = () => {
+    if (!track) return;
+    const name = filename.value.trim().replace(/(?:\.wav)+$/i, '').trim();
+    const save = document.createElement('a');
+    save.href = objectUrl;
+    save.download = name ? name + '.wav' : link.download;
+    save.click();
+  };
 
   function draw() {
     const width = canvas.clientWidth;
@@ -117,12 +137,12 @@ export function setupMonitor(onTime, onError) {
       });
     },
     load(result, name) {
+      if (exportDialog.open) exportDialog.close();
       player.pause();
       track = result;
       const previous = objectUrl;
       objectUrl = URL.createObjectURL(result.blob);
       player.src = objectUrl;
-      const link = byId('download');
       link.href = objectUrl;
       link.download = name + '.wav';
       link.removeAttribute('aria-disabled');
@@ -135,13 +155,13 @@ export function setupMonitor(onTime, onError) {
       playbackChanged();
     },
     clear() {
+      if (exportDialog.open) exportDialog.close();
       player.pause();
       track = undefined;
       player.removeAttribute('src');
       player.load();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       objectUrl = undefined;
-      const link = byId('download');
       link.removeAttribute('href');
       link.setAttribute('aria-disabled', 'true');
       byId('track-name').textContent = 'No audio loaded';

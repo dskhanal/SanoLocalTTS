@@ -1,6 +1,13 @@
-import { openProject, projectFile, projectZip, safeName } from './project-file.js';
+import { loadSampleProject } from './sample-project.js';
+import { playerPackage, scormPreview } from './scorm-export.js';
+import { captionsFile } from './audio.js';
+import { soundOnly, captionFilename, captionText } from './caption-language.js';
+import { blankScript, scriptLimit } from './script-delivery.js';
+import { importPowerPoint } from './powerpoint-import.js';
+import { chapterSource, chapterTracks, joinChapters, orderedChapters } from './project-chapters.js';
+import { chapterZip, openProject, projectFile, projectZip, safeName } from './project-file.js';
 
-export function setupProject({ snapshot, restore, validateSettings, getVoiceDefaults, stopPlayback }) {
+export function setupProject({ onProjectOpened, snapshot, draftScripts, restore, validateSettings, getVoiceDefaults, stopPlayback }) {
   const $ = id => document.getElementById(id);
   const empty = snapshot();
   function blankPage(title) {
@@ -10,74 +17,281 @@ export function setupProject({ snapshot, restore, validateSettings, getVoiceDefa
     return { ...page, title };
   }
   let project = { name: 'Untitled project', pages: [blankPage('Page 1')], activePage: 0 };
+  const newId = () => globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
+  let projectId = newId();
+  function read(request) {
+    return new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
   let expanded = false;
-  let downloads = false;
   let working = false;
   let studioBusy = false;
   const current = () => project.pages[project.activePage];
   const position = () => project.activePage + 1;
 
   function notice(text = '') {
+    if ($('pptx-dialog').open) {
+      $('pptx-status').textContent = text;
+      $('pptx-status').hidden = !text;
+    }
+    if (!$('downloads-page').hidden) $('chapter-status').textContent = text;
     $('project-status').textContent = text;
     $('project-status').hidden = !text;
   }
   function checkpoint() { Object.assign(current(), snapshot()); }
+  const draftKey = 'sano-local-tts.page-scripts.v1';
+  let timer, lastDraft, database, dirty = false, initializing = true;
+  const storageError = 'Whole-project autosave unavailable. Save project JSON to keep your audio and settings.';
+  function saveDraft(savedExpanded = expanded) {
+    // Event listeners pass an Event when flushing on pagehide.
+    if (typeof savedExpanded !== 'boolean') savedExpanded = expanded;
+    let committed = false;
+    clearTimeout(timer);
+    const currentDraft = draftScripts();
+    const pages = project.pages.map((page, index) => {
+      const { script, dialogue, mode, source } = index === project.activePage ? currentDraft :
+        { script: page.script, dialogue: page.conversation.script, mode: page.mode, source: page.source };
+      return { title: page.title, script, dialogue: dialogue !== script ? dialogue : undefined, mode, source };
+    });
+    const draft = JSON.stringify({ name: project.name, activePage: project.activePage, expanded: savedExpanded, pages });
+    if (!dirty || initializing) return;
+    dirty = false;
+    if (database) {
+      try {
+        const page = snapshot(false);
+        page.script = currentDraft.script;
+        page.conversation.script = currentDraft.dialogue;
+        const pages = project.pages.slice();
+        pages[project.activePage] = { ...current(), ...page };
+        const tx = database.transaction(['projects', 'catalog', 'session'], 'readwrite');
+        tx.objectStore('projects').put({ project: { ...project, pages }, expanded: savedExpanded, listExpanded }, projectId);
+        tx.objectStore('catalog').put({ id: projectId, name: project.name, pages: pages.length, updated: Date.now() });
+        tx.objectStore('session').put(projectId, 'active');
+        committed = new Promise(resolve => {
+          tx.oncomplete = () => resolve(true);
+          tx.onabort = () => {
+            dirty = true;
+            notice(storageError);
+            resolve(false);
+          };
+        });
+      } catch {
+        dirty = true;
+        notice(storageError);
+      }
+    }
+    if (draft === lastDraft) return committed;
+    try {
+      localStorage.setItem(draftKey, draft);
+      lastDraft = draft;
+      if (!database) notice(storageError);
+    } catch {
+      if (!database) notice(storageError);
+    }
+    return committed;
+  }
+  function scheduleSave() {
+    if (initializing) return;
+    dirty = true;
+    clearTimeout(timer);
+    timer = setTimeout(saveDraft, 350);
+  }
   function updateLocks() {
     const locked = working || studioBusy;
-    $('project-tools').disabled = locked;
+    $('project-tools').disabled = $('project-sidebar').disabled = locked;
+    $('pptx-submit').disabled = $('pptx-close').disabled = working;
     $('project-mode').disabled = locked;
-    $('download-project').disabled = locked;
-    $('back-editor').disabled = locked;
+    $('selected-page-controls').disabled = $('download-json').disabled = $('page-file-controls').disabled = $('download-full-project').disabled = $('chapter-controls').disabled = $('back-to-project').disabled = locked;
     $('studio-editor').inert = working;
   }
+  let listExpanded = true;
+  function setListExpanded(value) {
+    listExpanded = value;
+    $('toggle-page-list').setAttribute('aria-expanded', String(listExpanded));
+    $('toggle-page-list').textContent = listExpanded ? 'Hide page list' : 'Show page list';
+    $('page-search').hidden = $('page-nav').hidden = !listExpanded;
+    $('compact-page-title').hidden = listExpanded;
+    drawPages();
+  }
+  $('toggle-page-list').onclick = () => setListExpanded(!listExpanded);
   function drawPages() {
-    $('page-nav').replaceChildren(...project.pages.map((page, index) => {
+    $('compact-page-title').textContent = current().title;
+    const query = $('page-search').value.trim().toLowerCase();
+    const buttons = [];
+    project.pages.forEach((page, index) => {
+      if (query && !(String(index + 1) === query || page.title.toLowerCase().includes(query))) return;
       const button = document.createElement('button');
       button.textContent = (index + 1) + ' · ' + page.title;
       if (index === project.activePage) button.setAttribute('aria-current', 'page');
-      button.onclick = () => selectPage(index);
-      return button;
-    }));
+      button.onclick = () => {
+        selectPage(index);
+        $('page-nav').querySelector('[aria-current]')?.focus({ preventScroll: true });
+      };
+      buttons.push(button);
+    });
+    const list = $('page-nav');
+    list.replaceChildren(...buttons);
+    $('page-no-results').hidden = !listExpanded || Boolean(buttons.length);
+    $('page-position').textContent = 'Page ' + position() + ' of ' + project.pages.length;
+    $('previous-page').disabled = project.activePage === 0;
+    $('next-page').disabled = position() === project.pages.length;
+    const active = list.querySelector('[aria-current]');
+    if (active && listExpanded && !$('project-tools').hidden) {
+      const offset = active.offsetTop - list.scrollTop;
+      if (offset < 0) list.scrollTop = active.offsetTop;
+      else if (offset + active.offsetHeight > list.clientHeight) list.scrollTop += offset + active.offsetHeight - list.clientHeight;
+    }
     $('move-before').disabled = project.activePage === 0;
     $('move-after').disabled = position() === project.pages.length;
     $('remove-page').disabled = project.pages.length === 1;
   }
-  function drawDownloads() {
-    $('export-pages').replaceChildren(...project.pages.map(page => {
-      const item = document.createElement('li');
-      item.textContent = page.title;
-      const info = document.createElement('small');
-      const contents = [];
-      if (Object.keys(page.sounds ?? {}).length) contents.push('Uploaded sound clips');
-      if (page.script.trim() && page.script !== empty.script) contents.push('Script');
-      if (page.conversation.script && page.conversation.script !== empty.conversation.script) contents.push('Dialogue script');
-      for (const [label, track] of [['Narration', page.voice], ['Dialogue', page.dialogue], ['Recording', page.record], ['Matched voiceover', page.matched]]) {
-        if (track) contents.push(label + ' WAV' + (track.cues.length ? ' + SRT/VTT' : ''));
+  function drawPageFiles() {
+    const index = Number($('file-page').value);
+    const page = project.pages[index];
+    const list = $('individual-files');
+    list.replaceChildren();
+    function add(label, filename, getBlob) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'secondary';
+      button.textContent = label;
+      button.onclick = () => download(getBlob(), '-' + (index + 1) + '-' + safeName(page.title) + '-' + filename);
+      list.append(button);
+    }
+    add('Script TXT', 'script.txt', () => new Blob([page.script], { type: 'text/plain' }));
+    if (page.conversation.script && page.conversation.script !== blankScript && page.conversation.script !== page.script) {
+      add('Dialogue script TXT', 'dialogue.txt', () => new Blob([page.conversation.script], { type: 'text/plain' }));
+    }
+    const language = page.settings.captionLocale ?? 'original';
+    for (const [key, name] of Object.entries(chapterTracks)) {
+      const track = page[key];
+      if (!track) continue;
+      const stem = name.toLowerCase().replaceAll(' ', '-');
+      add(name + ' WAV', stem + '.wav', () => track.blob);
+      if (!track.cues.length || track.cues.some(cue => !soundOnly(cue, language) && !captionText(cue, language).trim())) continue;
+      for (const format of ['SRT', 'VTT']) {
+        add(name + ' ' + format, captionFilename(stem, format, language),
+          () => new Blob([captionsFile(track.cues, format, language)], { type: 'text/plain' }));
       }
-      info.textContent = contents.join(' · ') || 'Empty page';
-      item.append(info);
+    }
+    for (const [name, clip] of Object.entries(page.sounds ?? {})) {
+      add('[' + name + '] WAV', safeName(name) + '.wav', () => clip.blob);
+    }
+  }
+  $('file-page').onchange = drawPageFiles;
+  function pageLabel(page, index) { return (index + 1) + ' · ' + page.title; }
+  function drawDownloads() {
+    $('download-project-name').textContent = project.name;
+    const pageList = $('audio-page-list');
+    pageList.replaceChildren(...project.pages.map((page, index) => {
+      const label = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.value = String(index);
+      checkbox.disabled = !Object.keys(chapterTracks).some(key => page[key]);
+      label.append(checkbox, document.createTextNode(' ' + pageLabel(page, index) + (checkbox.disabled ? ' (no audio)' : '')));
+      return label;
+    }));
+    updatePageSelection();
+    $('file-page').replaceChildren(...project.pages.map((page, i) => new Option(pageLabel(page, i), i)));
+    $('file-page').value = project.activePage;
+    drawPageFiles();
+    $('cover-description').value = project.coverDescription || '';
+    drawCoverImage();
+    $('chapter-gap').value = project.chapterGap ?? 0;
+    $('chapter-format').value = project.chapterFormat ?? 'SRT';
+    drawChapterList();
+  }
+  $('toggle-chapter-list').onclick = () => {
+    const list = $('chapter-list');
+    list.hidden = !list.hidden;
+    $('toggle-chapter-list').setAttribute('aria-expanded', String(!list.hidden));
+  };
+  $('skip-empty-chapters').onchange = () => {
+    project.skipEmptyChapters = $('skip-empty-chapters').checked;
+    drawChapterList();
+    scheduleSave();
+    notice();
+  };
+  function drawChapterList() {
+    $('skip-empty-chapters').checked = project.skipEmptyChapters !== false;
+    const order = orderedChapters(project);
+    $('chapter-list').replaceChildren(...order.map((page, index) => {
+      const item = document.createElement('li');
+      const select = document.createElement('select');
+      const available = Object.entries(chapterTracks).filter(([key]) => page[key]);
+      if (!available.length) select.add(new Option('No audio yet', ''));
+      for (const [key, name] of available) select.add(new Option(name, key));
+      select.add(new Option('Skip page', 'skip'));
+      select.value = chapterSource(page, project.skipEmptyChapters);
+      select.disabled = !available.length && $('skip-empty-chapters').checked;
+      select.onchange = () => { page.chapterTrack = select.value || undefined; notice(); };
+      const title = document.createElement('input');
+      title.className = 'chapter-title';
+      title.value = page.title;
+      title.maxLength = $('page-name').maxLength;
+      title.setAttribute('aria-label', 'Rename chapter ' + (index + 1));
+      select.setAttribute('aria-label', 'Audio for chapter ' + (index + 1));
+      title.oninput = () => {
+        const pageIndex = project.pages.indexOf(page);
+        page.title = title.value.trim() || 'Page ' + (pageIndex + 1);
+        const name = pageLabel(page, pageIndex);
+        $('file-page').options[pageIndex].text = name;
+        const label = $('audio-page-list').children[pageIndex];
+        label.lastChild.textContent = ' ' + name + (label.firstChild.disabled ? ' (no audio)' : '');
+        if (page === current()) $('page-name').value = page.title;
+        for (const button of moves.children) button.setAttribute('aria-label', 'Move ' + page.title + ' ' + button.dataset.direction);
+        drawPages();
+        scheduleSave();
+      };
+      title.onblur = () => { title.value = page.title; };
+      title.onkeydown = event => { if (event.key === 'Enter') title.blur(); };
+      const moves = document.createElement('span');
+      moves.className = 'chapter-order';
+      for (const [direction, delta] of [['earlier', -1], ['later', 1]]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'secondary';
+        button.dataset.direction = direction;
+        button.textContent = delta < 0 ? '↑' : '↓';
+        button.setAttribute('aria-label', 'Move ' + page.title + ' ' + direction);
+        const target = index + delta;
+        button.disabled = target < 0 || target >= order.length;
+        button.onclick = () => {
+          const next = [...order];
+          [next[index], next[target]] = [next[target], next[index]];
+          next.forEach((chapter, rank) => { chapter.chapterOrder = rank; });
+          drawChapterList();
+          $('chapter-list').children[target].querySelector('select').focus();
+          scheduleSave();
+        };
+        moves.append(button);
+      }
+      const row = document.createElement('div');
+      row.className = 'chapter-row';
+      row.append(title, select, moves);
+      item.append(row);
       return item;
     }));
   }
   function draw() {
     $('project-mode').setAttribute('aria-expanded', String(expanded));
     $('project-mode-label').textContent = expanded ? 'Hide project tools' : project.pages.length > 1 ? 'Project · Page ' + position() : 'Project mode';
-    $('project-tools').hidden = !expanded;
-    $('project-downloads').hidden = !downloads;
-    $('studio-editor').hidden = downloads;
-    $('show-downloads').setAttribute('aria-pressed', String(downloads));
+    $('project-tools').hidden = $('project-sidebar').hidden = !expanded;
     $('project-name').value = project.name;
     $('page-name').value = current().title;
     drawPages();
-    if (downloads) drawDownloads();
     updateLocks();
+    scheduleSave();
   }
   function selectPage(index) {
     if (studioBusy || working) return;
     checkpoint();
+    $('page-search').value = '';
     const changed = project.activePage !== index;
     project.activePage = index;
-    downloads = false;
     if (changed) restore(current());
     notice();
     draw();
@@ -90,13 +304,15 @@ export function setupProject({ snapshot, restore, validateSettings, getVoiceDefa
     draw();
   }
 
-  $('project-mode').onclick = () => { checkpoint(); expanded = !expanded; downloads = false; notice(); draw(); };
+  $('page-search').oninput = drawPages;
+  $('previous-page').onclick = () => selectPage(project.activePage - 1);
+  $('next-page').onclick = () => selectPage(project.activePage + 1);
+  $('project-mode').onclick = () => { checkpoint(); expanded = !expanded; notice(); draw(); if (expanded) onProjectOpened(); };
   $('project-name').oninput = () => { project.name = $('project-name').value.trim() || 'Untitled project'; };
   $('project-name').onblur = () => { $('project-name').value = project.name; };
   $('page-name').oninput = () => {
     current().title = $('page-name').value.trim() || 'Page ' + position();
     drawPages();
-    if (downloads) drawDownloads();
   };
   $('page-name').onblur = () => { $('page-name').value = current().title; };
   $('add-page').onclick = () => {
@@ -115,8 +331,6 @@ export function setupProject({ snapshot, restore, validateSettings, getVoiceDefa
     notice();
     draw();
   };
-  $('show-downloads').onclick = () => { checkpoint(); stopPlayback(); downloads = true; notice(); draw(); };
-  $('back-editor').onclick = () => { downloads = false; notice(); draw(); };
 
   async function run(message, task) {
     if (working || studioBusy) return;
@@ -128,52 +342,460 @@ export function setupProject({ snapshot, restore, validateSettings, getVoiceDefa
     catch (error) { notice(error.message || String(error)); }
     finally { working = false; updateLocks(); }
   }
-  async function save(zip) {
+  function download(blob, suffix) {
+    const link = document.createElement('a');
+    link.download = safeName(project.name) + suffix;
+    link.href = URL.createObjectURL(blob);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+  function datedSuffix(ending) {
+    const now = new Date();
+    const timestamp = [now.getFullYear(), now.getMonth() + 1, now.getDate(),
+      now.getHours(), now.getMinutes(), now.getSeconds()].map(value => String(value).padStart(2, '0')).join('-');
+    return '-' + timestamp + ending;
+  }
+  async function save(zip, close = false) {
     await run(zip ? 'Packing all pages…' : 'Saving project…', async () => {
       const blob = await (zip ? projectZip(project) : projectFile(project));
-      const link = document.createElement('a');
-      link.download = safeName(project.name) + (zip ? '.zip' : '.json');
-      link.href = URL.createObjectURL(blob);
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-      notice(zip ? 'Project ZIP exported.' : 'Project JSON exported.');
+      if (!zip) {
+        dirty = true;
+        const saved = await saveDraft(close ? false : expanded);
+        download(blob, datedSuffix('.json'));
+        if (!saved) return notice('JSON downloaded. Browser storage was unavailable, so the project remains open.');
+        if (close) {
+          expanded = false;
+          draw();
+        }
+        return notice('Project saved in this browser and downloaded as JSON.');
+      }
+      download(blob, datedSuffix('.zip'));
+      notice('Project ZIP exported.');
     });
   }
-  $('save-project').onclick = () => save(false);
-  $('download-project').onclick = () => save(true);
+  $('cover-description').oninput = event => { project.coverDescription = event.target.value; scheduleSave(); };
+  function drawCoverImage() {
+    const image = $('cover-thumbnail');
+    const source = project.coverImage;
+    const available = /^data:image\/(?:png|jpeg|webp);base64,/i.test(source || '');
+    $('cover-current').hidden = !available;
+    if (available) image.src = source;
+    else image.removeAttribute('src');
+  }
+  $('remove-cover').onclick = () => { delete project.coverImage; drawCoverImage(); scheduleSave(); };
+  $('cover-file').onchange = event => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    run('Preparing cover image…', async () => {
+      const image = await createImageBitmap(file);
+      try {
+        const factor = Math.min(1, 1600 / Math.max(image.width, image.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.width * factor));
+        canvas.height = Math.max(1, Math.round(image.height * factor));
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        project.coverImage = canvas.toDataURL('image/webp', .85);
+        drawCoverImage();
+        scheduleSave();
+      } finally { image.close(); }
+    });
+  };
+  $('chapter-gap').oninput = () => {
+    if ($('chapter-gap').validity.valid) project.chapterGap = $('chapter-gap').valueAsNumber;
+  };
+  $('chapter-format').onchange = () => { project.chapterFormat = $('chapter-format').value; };
+  function exportChapters(kind) {
+    if (!$('chapter-gap').reportValidity()) return;
+    void run('Joining chapters and synchronizing captions…', async () => {
+      if (kind === 'scorm' || kind === 'web') download(await playerPackage(project, kind), datedSuffix('-' + kind + '.zip'));
+      else if (kind === 'zip') download(await chapterZip(project), datedSuffix('-chapters.zip'));
+      else {
+        const { wav, captions } = await joinChapters(project);
+        const audio = kind === 'wav';
+        download(audio ? wav : captions, datedSuffix('-chapters.' + (audio ? 'wav' : (project.chapterFormat ?? 'SRT').toLowerCase())));
+      }
+      notice('Chapter download started.');
+    });
+  }
+  const previewDialog = $('scorm-preview-dialog');
+  const previewFrame = $('scorm-preview-frame');
+  let playerPreview;
+  $('preview-scorm').onclick = () => {
+    if (!$('chapter-gap').reportValidity()) return;
+    void run('Preparing chapter player preview…', async () => {
+      playerPreview = await scormPreview(project);
+      previewFrame.srcdoc = playerPreview.html;
+      previewDialog.showModal();
+      notice();
+    });
+  };
+  $('close-scorm-preview').onclick = () => previewDialog.close();
+  previewDialog.onclose = () => {
+    previewFrame.removeAttribute('srcdoc');
+    playerPreview?.release();
+    playerPreview = undefined;
+    $('preview-scorm').focus();
+  };
+  $('download-web').onclick = () => exportChapters('web');
+  $('download-scorm').onclick = () => exportChapters('scorm');
+  $('download-chapters').onclick = () => exportChapters('zip');
+  $('download-chapter-audio').onclick = () => exportChapters('wav');
+  $('download-chapter-captions').onclick = () => exportChapters('captions');
+  $('download-json').onclick = () => save(false);
+  $('save-project-only').onclick = () => save(false);
+  $('save-project').onclick = () => save(false, true);
+  $('back-to-project').onclick = () => {
+    $('downloads-page').hidden = true;
+    $('editor-page').hidden = false;
+    $('download-package').focus();
+  };
+  function updatePageSelection() {
+    const list = $('audio-page-list');
+    const count = list.querySelectorAll(':checked').length;
+    $('selected-page-count').value = count + (count === 1 ? ' page selected' : ' pages selected');
+    $('select-all-audio-pages').disabled = !list.querySelector('input:not([disabled]):not(:checked)');
+    $('clear-all-audio-pages').disabled = count === 0;
+    $('download-selected-pages').disabled = count === 0;
+  }
+  function selectAudioPages(checked) {
+    for (const input of $('audio-page-list').querySelectorAll('input:not([disabled])')) input.checked = checked;
+    updatePageSelection();
+  }
+  $('audio-page-list').onchange = updatePageSelection;
+  $('select-all-audio-pages').onclick = () => selectAudioPages(true);
+  $('clear-all-audio-pages').onclick = () => selectAudioPages(false);
+  $('download-selected-pages').onclick = () => {
+    const selected = new Set(Array.from($('audio-page-list').querySelectorAll(':checked'), input => Number(input.value)));
+    if (!selected.size) return;
+    void run('Packing selected pages…', async () => {
+      download(await projectZip(project, selected), datedSuffix('-selected-pages.zip'));
+      notice('Audio and captions exported for ' + selected.size + (selected.size === 1 ? ' page.' : ' pages.'));
+    });
+  };
+  $('download-full-project').onclick = () => save(true);
+  $('download-package').onclick = () => {
+    checkpoint();
+    drawDownloads();
+    stopPlayback();
+    $('editor-page').hidden = true;
+    $('downloads-page').hidden = false;
+    window.scrollTo(0, 0);
+    $('downloads-heading').focus();
+    notice();
+  };
   function hasWork() {
     return project.pages.length > 1 || project.name !== 'Untitled project' || current().title !== 'Page 1' ||
-      Object.keys(current().sounds ?? {}).length > 0 || Object.keys(current().soundMixes ?? {}).length > 0 || current().conversation.theme !== empty.conversation.theme || current().script !== empty.script || current().conversation.script !== empty.conversation.script || current().dialogue || current().voice || current().record || JSON.stringify(current().settings) !== JSON.stringify(blankPage('Page 1').settings);
+      Object.keys(current().sounds ?? {}).length > 0 || Object.keys(current().soundMixes ?? {}).length > 0 || current().conversation.theme !== empty.conversation.theme || (current().conversation.breathDb ?? 0) !== 0 || current().script !== empty.script || current().conversation.script !== empty.conversation.script || current().dialogue || current().voice || current().record || JSON.stringify(current().settings) !== JSON.stringify(blankPage('Page 1').settings);
   }
-  $('new-project').onclick = () => {
-    checkpoint();
-    if (hasWork() && !window.confirm('Start a new project? Save JSON first to keep your current work.')) return;
+  async function keepCurrent() {
+    if (!hasWork()) return true;
+    dirty = true;
+    return await saveDraft() || window.confirm('Browser storage could not save this project. Continue without saving it?');
+  }
+  $('new-project').onclick = () => run('Starting a project…', async () => {
+    if (!await keepCurrent()) return notice('Current project kept.');
+    projectId = newId();
     project = { name: 'Untitled project', pages: [blankPage('Page 1')], activePage: 0 };
-    downloads = false;
+    $('page-search').value = '';
     restore(current());
     notice();
     draw();
-    $('project-name').focus();
-    $('project-name').select();
+    requestAnimationFrame(() => { $('project-name').focus(); $('project-name').select(); });
+  });
+  const importDialog = $('pptx-dialog');
+  $('import-pptx').onclick = () => {
+    $('pptx-file').value = $('pptx-range').value = '';
+    $('pptx-status').hidden = true;
+    importDialog.showModal();
   };
-  $('open-project').onclick = () => $('project-file').click();
+  $('pptx-close').onclick = () => importDialog.close();
+  importDialog.oncancel = event => { if (working) event.preventDefault(); };
+  $('pptx-form').onsubmit = event => {
+    event.preventDefault();
+    const file = $('pptx-file').files[0];
+    if (!file) return;
+    const range = $('pptx-range').value.trim();
+    void run('Importing PowerPoint slides and notes…', async () => {
+      let slides = await importPowerPoint(file, $('pptx-content').value);
+      if (range) {
+        const selected = new Set();
+        for (const item of range.split(',')) {
+          const match = item.trim().match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/);
+          const first = Number(match?.[1]), last = Number(match?.[2] ?? first);
+          if (!match || first < 1 || last < first || last > slides.length) {
+            throw new Error('Choose slide numbers from 1 to ' + slides.length + '.');
+          }
+          for (let n = first; n <= last; n++) selected.add(n);
+        }
+        slides = slides.filter((slide, index) => selected.has(index + 1));
+      }
+      const pages = slides.map(({ title, script }) => {
+        const page = blankPage(title);
+        page.script = script;
+        page.conversation.script = script;
+        return page;
+      });
+      const first = hasWork() ? project.pages.length : 0;
+      if (!first) project.name = file.name.replace(/\.pptx$/i, '').trim().slice(0, 100) || project.name;
+      project.pages = [...project.pages.slice(0, first), ...pages];
+      project.activePage = first;
+      $('page-search').value = '';
+      stopPlayback();
+      restore(current());
+      draw();
+      importDialog.close();
+      notice('Imported ' + pages.length + (pages.length === 1 ? ' slide.' : ' slides.'));
+    });
+  };
+  const picker = $('open-dialog');
+  async function removeStockSampleCopies(sample, keepId) {
+    const tx = database.transaction(['projects', 'catalog'], 'readwrite');
+    const projects = tx.objectStore('projects');
+    const catalog = tx.objectStore('catalog');
+    const done = new Promise((resolve, reject) => {
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error);
+    });
+    const entries = await read(catalog.getAll());
+    await Promise.all(entries.filter(entry => entry.id !== keepId && entry.name === sample.name).map(async entry => {
+      const saved = (await read(projects.get(entry.id)))?.project;
+      if (!saved || saved.coverImage !== sample.coverImage || saved.coverDescription !== sample.coverDescription ||
+          saved.pages.length !== sample.pages.length) return;
+      const matches = saved.pages.every((page, i) => {
+        const stock = sample.pages[i];
+        return page.title === stock.title && page.script === stock.script &&
+          JSON.stringify(page.conversation) === JSON.stringify(stock.conversation) &&
+          JSON.stringify(page.settings) === JSON.stringify(stock.settings) &&
+          !page.record && !page.matched && !Object.keys(page.sounds || {}).length &&
+          ['voice', 'dialogue'].every(key => !page[key] || (page[key].blob?.size === stock[key]?.blob?.size &&
+            JSON.stringify(page[key].cues) === JSON.stringify(stock[key]?.cues)));
+      });
+      if (matches) {
+        projects.delete(entry.id);
+        catalog.delete(entry.id);
+      }
+    }));
+    await done;
+  }
+  $('open-sample-project').onclick = () => {
+    picker.close();
+    void run('Opening sample project…', async () => {
+      if (!await keepCurrent()) return notice('Current project kept.');
+      const sample = await loadSampleProject(validateSettings);
+      stopPlayback();
+      projectId = newId();
+      project = sample;
+      $('page-search').value = '';
+      setListExpanded(true);
+      restore(current());
+      draw();
+      dirty = true;
+      if (await saveDraft()) await removeStockSampleCopies(sample, projectId);
+      notice('Opened The ice cube challenge. All four chapters are ready to play.');
+    });
+  };
+  $('open-close').onclick = () => picker.close();
+  $('browse-project').onclick = () => $('project-file').click();
+  $('open-project').onclick = async () => {
+    const list = $('saved-projects');
+    list.replaceChildren();
+    picker.showModal();
+    $('saved-message').textContent = 'Loading saved projects…';
+    try {
+      checkpoint();
+      if (database && hasWork()) { dirty = true; await saveDraft(); }
+      const entries = await read(database.transaction('catalog').objectStore('catalog').getAll());
+      entries.sort((a, b) => b.updated - a.updated);
+      $('saved-message').textContent = entries.length ? 'Saved in this browser' : 'No projects saved in this browser yet.';
+      for (const item of entries) {
+        const button = document.createElement('button');
+        button.className = 'secondary';
+        button.textContent = item.name;
+        const detail = document.createElement('small');
+        detail.textContent = [item.id === projectId ? 'Current project' : '', item.pages + (item.pages === 1 ? ' page' : ' pages'), new Date(item.updated).toLocaleString()].filter(Boolean).join(' · ');
+        button.append(detail);
+        button.onclick = () => {
+          picker.close();
+          void run('Opening project…', async () => {
+            if (item.id !== projectId) {
+              if (!await keepCurrent()) return notice('Current project kept.');
+              const saved = await read(database.transaction('projects').objectStore('projects').get(item.id));
+              if (!saved) throw new Error('This project is no longer available.');
+              stopPlayback();
+              projectId = item.id;
+              project = saved.project;
+              setListExpanded(saved.listExpanded !== false);
+              restore(current());
+            }
+            $('page-search').value = '';
+            draw();
+            dirty = true;
+            await saveDraft();
+            notice('Opened ' + project.name + '.');
+          });
+        };
+        const row = document.createElement('div');
+        const clear = document.createElement('button');
+        clear.type = 'button';
+        clear.className = 'preview-link';
+        clear.textContent = 'Clear';
+        clear.setAttribute('aria-label', 'Clear ' + item.name + ' from this browser');
+        const confirmation = document.createElement('div');
+        confirmation.hidden = true;
+        const question = document.createElement('span');
+        question.textContent = 'Clear “' + item.name + '” and its saved audio from this browser?';
+        const cancel = document.createElement('button');
+        cancel.textContent = 'Cancel';
+        const confirm = document.createElement('button');
+        confirm.textContent = 'Confirm clear';
+        confirmation.append(question, cancel, confirm);
+        clear.onclick = () => {
+          confirmation.hidden = false;
+          cancel.focus();
+        };
+        cancel.onclick = () => {
+          confirmation.hidden = true;
+          clear.focus();
+        };
+        confirm.onclick = async () => {
+          const active = item.id === projectId;
+          picker.inert = true;
+          if (active) clearTimeout(timer);
+          try {
+            const tx = database.transaction(['projects', 'catalog', 'session'], 'readwrite');
+            tx.objectStore('projects').delete(item.id);
+            tx.objectStore('catalog').delete(item.id);
+            if (active) tx.objectStore('session').delete('active');
+            await new Promise((resolve, reject) => {
+              tx.oncomplete = resolve;
+              tx.onabort = () => reject(tx.error);
+            });
+            if (active) {
+              stopPlayback();
+              projectId = newId();
+              project = { name: 'Untitled project', pages: [blankPage('Page 1')], activePage: 0 };
+              $('page-search').value = '';
+              restore(current());
+              draw();
+              clearTimeout(timer);
+              dirty = false;
+              lastDraft = undefined;
+              localStorage.removeItem(draftKey);
+            }
+            row.remove();
+            $('saved-message').textContent = list.children.length ? 'Saved in this browser' : 'No projects saved in this browser yet.';
+          } catch {
+            $('saved-message').textContent = 'Could not clear this project. Please try again.';
+          } finally {
+            picker.inert = false;
+            (list.querySelector('button') ?? $('browse-project')).focus();
+          }
+        };
+        row.append(button, clear, confirmation);
+        list.append(row);
+      }
+    } catch { $('saved-message').textContent = 'Browser projects are unavailable. You can still open a JSON file.'; }
+  };
   $('project-file').onchange = event => {
     const file = event.target.files[0];
     event.target.value = '';
     if (!file) return;
+    picker.close();
     void run('Reading project…', async () => {
       const loaded = await openProject(file, validateSettings);
-      if (hasWork() && !window.confirm('Replace the open project with “' + loaded.name + '”? Save JSON first to keep your current work.')) {
-        notice('Current project kept.');
-        return;
-      }
+      if (!await keepCurrent()) return notice('Current project kept.');
+      picker.close();
+      stopPlayback();
+      projectId = newId();
       project = loaded;
-      downloads = false;
+      $('page-search').value = '';
       restore(current());
       draw();
       notice('Opened ' + project.pages.length + (project.pages.length === 1 ? ' page.' : ' pages.'));
     });
   };
+  function restoreScripts() {
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        const modes = ['voice', 'dialogue', 'record'];
+        if (!Array.isArray(saved.pages) || !Number.isInteger(saved.activePage) || !saved.pages[saved.activePage] ||
+            typeof saved.name !== 'string' || !saved.pages.every(page => page && typeof page.title === 'string' &&
+              typeof page.script === 'string' && page.script.length <= scriptLimit &&
+              (page.dialogue === undefined || (typeof page.dialogue === 'string' && page.dialogue.length <= scriptLimit)) &&
+              modes.includes(page.source) && [...modes, 'captions'].includes(page.mode))) throw new Error();
+        project = { name: saved.name, activePage: saved.activePage, pages: saved.pages.map(draft => {
+          const page = blankPage(draft.title);
+          page.script = draft.script;
+          page.conversation.script = draft.dialogue ?? draft.script;
+          page.source = draft.source;
+          page.mode = draft.mode;
+          return page;
+        }) };
+        expanded = Boolean(saved.expanded);
+        lastDraft = raw;
+        restore(current());
+        draw();
+      }
+    } catch {
+      notice('Could not restore the browser draft.');
+    }
+  }
+  async function openAutosave() {
+    working = true;
+    updateLocks();
+    let restored = false;
+    try {
+      database = await new Promise((resolve, reject) => {
+        const req = indexedDB.open('sano-local-tts-project', 2);
+        req.onupgradeneeded = event => {
+          const db = req.result;
+          if (!event.oldVersion) db.createObjectStore('projects');
+          const catalog = db.createObjectStore('catalog', { keyPath: 'id' });
+          const session = db.createObjectStore('session');
+          if (event.oldVersion === 1) {
+            const old = req.transaction.objectStore('projects').get('current');
+            old.onsuccess = () => {
+              if (!old.result) return;
+              const { project } = old.result;
+              catalog.put({ id: 'current', name: project.name, pages: project.pages.length, updated: Date.now() });
+              session.put('current', 'active');
+            };
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      const active = await read(database.transaction('session').objectStore('session').get('active'));
+      const saved = active && await read(database.transaction('projects').objectStore('projects').get(active));
+      if (saved) projectId = active;
+      if (saved) {
+        project = saved.project;
+        expanded = saved.expanded;
+        setListExpanded(saved.listExpanded !== false);
+        restore(current());
+        draw();
+        if (expanded) onProjectOpened();
+        restored = true;
+      }
+    } catch {
+      database = undefined;
+    } finally {
+      if (!restored) restoreScripts();
+      initializing = working = false;
+      updateLocks();
+      if (!database) notice(storageError);
+      if (lastDraft && database && !restored) scheduleSave();
+    }
+  }
+  for (const event of ['input', 'change', 'click']) {
+    document.querySelector('main').addEventListener(event, scheduleSave);
+  }
+  void openAutosave();
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveDraft(); });
+  window.addEventListener('pagehide', saveDraft);
   drawPages();
-  return { setBusy(value) { studioBusy = value; updateLocks(); } };
+  return { scheduleSave, setBusy(value) { if (studioBusy && !value) scheduleSave(); studioBusy = value; updateLocks(); } };
 }

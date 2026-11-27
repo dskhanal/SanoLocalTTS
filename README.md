@@ -4,12 +4,18 @@ Create English voiceovers and timed captions in your browser. The studio serves 
 
 ## Use the studio
 
-- **Narrate a script.** Choose a voice by English accent. Edit or delete the `[pause 2s]` markers at either end, then select **Generate voiceover**. The studio remembers your voice settings for new pages.
-- **Create a dialogue.** Choose a **Dialogue theme** and load its starter, or write one turn per line (for example, `[Alex:] Welcome!`). Set each speaker’s voice, emotion, pitch and speed. Use **Preview sample** on a speaker’s card to hear their settings, then select **Generate dialogue**. The labels appear in captions. Only the dialogue after each label is spoken.
-- **Add music and effects.** Open **Music and sound effects**, choose `[intro]`, `[outro]`, `[thunder]`, `[drumroll]`, `[claps]` or `[whistle]`, set its volume and automatic fades, then preview and insert the cue. **Upload audio** replaces that sample on the current page. Choose **Add a new cue…** to give an uploaded file its own marker, such as `[sound-bells]`. In a matched voiceover, the clip must fit inside its caption.
+- **Narrate a script.** Paste or import up to 60,000 characters between the pause markers. Long scripts render in sections using local browser storage and produce one continuous WAV and caption timeline. Choose a voice by English accent. Edit or delete the `[pause 2s]` markers at either end, then select **Generate voiceover**. Under **Voice settings**, choose **Soften breaths at sentence and script endings** to reduce quiet breath tails. You can adjust a generated narration’s strength without moving its captions. The studio remembers your voice settings for new pages.
+- **Create a dialogue.** Choose a **Dialogue theme** and load its starter, or write one turn per line (for example, `[Alex:] Welcome!`). Set each speaker’s voice, emotion, pitch and speed. Use **Preview sample** on a speaker’s card to hear their settings, then select **Generate dialogue**. After generating the dialogue, edit a speaker’s line in the script and leave the cursor on it. **Preview line** auditions that turn. **Regenerate line** replaces it and shifts subsequent captions to the new timing. Use **Add line** to draft a turn, then **Insert into audio** to add it to the track. **Remove line** deletes the selected turn and closes the gap in the audio and captions. Choose **Soften breaths at sentence and line endings** to reduce quiet breaths between sentences in the same turn and after the final word. Changing the strength also updates an existing dialogue without resynthesizing speech or moving captions. The labels appear in captions. Only the dialogue after each label is spoken.
+- **Add music and effects.** Open **Music and sound effects**, choose `[intro]`, `[outro]`, `[thunder]` or `[whistle]`, set its volume and automatic fades, then preview and insert the cue. **Upload audio** replaces that sample on the current page. Choose **Add a new cue…** to give an uploaded file its own marker, such as `[sound-bells]`. In a matched voiceover, the clip must fit inside its caption.
 - **Export audio and captions.** Save narration as WAV. In **Captions**, keep the original spelling or choose **English (US)** or **English (UK)** to adapt common spellings before exporting SRT or WebVTT. To caption existing audio, choose **Record audio → Open audio file**.
-- **Save a project.** Use **Project mode** for multiple scripts. **Save JSON** lets you resume editing. **Download all** collects the pages and their exports into a ZIP.
-- **Match a recording.** Open or record audio, then select **Review captions**. Edit the transcript and choose a replacement voice. Adjust the suggested emotion, pitch, speed, natural delivery, volume and fades, then select **Generate matched voiceover**. Download the new WAV with the original caption timing, gaps and total duration.
+- **Save a project.** Use **Project mode → Save** to save a browser copy and download project JSON. **Open** lists saved projects and includes a four-chapter sample with audio. In **Download / Publish**, export individual pages or arrange chapters, select their audio tracks and set the gap between them. Download a continuous WAV with captions, a SCORM package or a web player.
+- **Match a recording.** Open or record audio, then select **Review captions**. Edit the transcript and choose a replacement voice. Adjust the suggested emotion, pitch, speed, natural delivery, volume and fades, then select **Generate matched voiceover**. Use **Soften breaths at sentence and caption endings** to adjust the replacement voice before or after generation. Download the new WAV with the original caption timing, gaps and total duration.
+
+The four built-in cues use CC0 audio, edited to fit the studio’s cue lengths. The intro and outro use AntumDeluge’s [guitar strums](https://opengameart.org/content/guitar-0). Joseph Sardin supplied the [thunderclap](https://bigsoundbank.com/thunder-2-s3113.html) and [human whistle](https://bigsoundbank.com/whistling-in-the-mouth-s1173.html).
+
+## Install and use offline
+
+Open the studio over HTTPS or localhost and choose **Install studio** when available, or use your browser’s install menu. On iPhone or iPad, choose **Share → Add to Home Screen**. Open the installed app online first. **Help** shows when the studio is ready to reopen offline. Expand **Download for offline use**, select voices and/or **Whisper · English captions**, then choose **Download selected**. Choose **Remove selected** to free the space shown on the button. Shared models stay until you remove their last saved voice. For older Australian or international packs without individual selection records, the picker keeps all previously available voices marked as saved. Clearing the browser’s site data removes these downloads.
 
 ## Run locally
 
@@ -20,7 +26,7 @@ npm ci
 npm run dev
 ```
 
-The first run downloads the models. For production, run `npm run build` and host `dist/` over HTTPS. For GitHub Pages, select **Settings → Pages → Source → GitHub Actions**. Pushes to `main` trigger deployment.
+The first run downloads the models. To test installation locally, run `npm run build` followed by `npx vite preview`. For production, run `npm run build` and host `dist/` over HTTPS. For GitHub Pages, select **Settings → Pages → Source → GitHub Actions**. Pushes to `main` trigger deployment.
 
 ## PowerPoint
 

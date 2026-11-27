@@ -1,6 +1,6 @@
 import { installModel } from './model-assets.mjs';
 
-const revision = '79fb389fc764e7c395bd330e9531d9d32ada7049';
+import { whisperRevision as revision, soundDirectory, soundRevision } from '../src/voice-models.js';
 const model = 'Xenova/whisper-tiny.en';
 const files = {
   'config.json': '8170b9ae19fe3eec3501b3179afafd2e09ea7731',
@@ -13,3 +13,12 @@ const files = {
 };
 await installModel({ repo: model, revision, directory: model, files });
 console.log('Local Whisper model is ready.');
+
+await installModel({
+  repo: 'mydubber-org/yamnet-onnx', revision: soundRevision, directory: soundDirectory,
+  files: {
+    'yamnet.onnx': '844ee869ca5426d12c6aa1876280c40099487bda74827da1ccbeeaffbe7143dd',
+    'yamnet_class_map.csv': 'cdf24d193e196d9e95912a2667051ae203e92a2ba09449218ccb40ef787c6df2',
+    LICENSE: '4f10acc209addacfad28293315c74c4cd648f771ee1263a748f1781d1e0265e4'
+  }
+});

@@ -1,15 +1,17 @@
-import { scriptParts, splitScript } from './audio.js';
+import { scriptParts, sentencePhrases } from './audio.js';
+
+import { displayText, protectPronunciations, spokenText } from './pronunciation.js';
 
 const defaultPause = '[pause 2s]';
 export const blankScript = defaultPause + '\n\n' + defaultPause;
-// Keep room for both markers around a previously supported 6,000-character script.
-export const scriptLimit = 6000 + blankScript.length;
+// Keep room for both markers around 60,000 characters of imported text.
+export const scriptLimit = 60000 + blankScript.length;
 
 export function withDefaultPauses(text) {
   if (!text.trim()) return blankScript;
   const parts = scriptParts(text.trim());
-  const start = 'pause' in parts[0] ? '' : defaultPause + '\n';
-  const end = 'pause' in parts.at(-1) ? '' : '\n' + defaultPause;
+  const start = parts[0]?.pause !== undefined ? '' : defaultPause + '\n';
+  const end = parts.at(-1)?.pause !== undefined ? '' : '\n' + defaultPause;
   return start + text + end;
 }
 export const defaultVariation = Object.freeze({ volume: 'off', repeat: false, slow: false, seed: 0 });
@@ -39,13 +41,14 @@ function varyGroups(phrases, groupSize, random, apply) {
 }
 
 function repeatWord(text, random) {
-  const words = [...text.matchAll(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)]
+  const masked = protectPronunciations(text);
+  const words = [...masked.text.matchAll(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)]
     .filter(([word]) => word.length <= 15 && !/\p{N}/u.test(word));
   if (!words.length) return text;
   const common = words.filter(([word]) => /^(i|we|it|the|that|this|you|so|and|just|really|very)$/i.test(word));
   const candidates = common.length ? common : words;
   const match = candidates[Math.floor(random() * candidates.length)];
-  return text.slice(0, match.index) + match[0] + ', ' + text.slice(match.index);
+  return masked.restore(masked.text.slice(0, match.index) + match[0] + ', ' + masked.text.slice(match.index));
 }
 
 export function narrationPlan(text, preview = false, variation = defaultVariation) {
@@ -57,11 +60,15 @@ export function narrationPlan(text, preview = false, variation = defaultVariatio
       if (part.pause < 0.1 || part.pause > 5) throw new Error('Choose a pause between 0.1 and 5 seconds.');
       plan.push(part);
     } else {
-      for (const phrase of splitScript(part.text.trim())) plan.push({ text: phrase });
+      for (const sentence of sentencePhrases(part.text.trim())) {
+        for (const text of sentence) plan.push({ ...part, text });
+        if (/[.!?][\p{Pe}\p{Pf}"']*$/u.test(sentence.at(-1))) plan.at(-1).breathEnd = true;
+      }
     }
   }
   const phrases = plan.filter(part => part.text);
   if (!phrases.length && (preview || !plan.some(part => part.sound))) throw new Error(preview ? 'Add spoken text for a voice preview.' : 'Add speech or a sound cue to your script.');
+  if (phrases.length) phrases.at(-1).breathEnd = true;
   varyPhrases(phrases, text, variation);
   return preview ? [phrases[0]] : plan;
 }
@@ -70,6 +77,15 @@ export function varyPhrases(phrases, text, variation = defaultVariation) {
   if (variation.repeat) {
     const random = randomStream(text, variation.seed ^ 1);
     varyGroups(phrases, 6, random, phrase => { phrase.text = repeatWord(phrase.text, random); });
+  }
+  for (const phrase of phrases) {
+    if (phrase.text.includes('{')) {
+      const spoken = spokenText(phrase.text);
+      if (spoken !== phrase.text) {
+        phrase.caption = displayText(phrase.text);
+        phrase.text = spoken;
+      }
+    }
   }
   if (variation.slow) {
     const random = randomStream(text, variation.seed ^ 2);

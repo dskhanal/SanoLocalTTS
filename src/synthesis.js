@@ -3,6 +3,8 @@ import { LocalKokoro } from './local-kokoro.js';
 import { kokoroDirectory } from './voice-models.js';
 import { configureWasm } from './wasm.js';
 import { renderNarration, renderMatched } from './render.js';
+import { setSpeechBreaths } from './speech-breaths.js';
+import { dialogueLines, spliceDialogueLine } from './dialogue-takes.js';
 import { dialoguePlan } from './dialogue.js';
 import { narrationPlan } from './script-delivery.js';
 
@@ -54,13 +56,31 @@ async function loadEngine(voice) {
 
 self.onmessage = async ({ data }) => {
   try {
-    if (data.cues) {
-      const result = await renderMatched(loadEngine, data, progress);
-      self.postMessage({ type: 'ready', ...result });
+    if (data.adjustTrack) {
+      const result = await setSpeechBreaths(data.adjustTrack, data.breathDb);
+      self.postMessage({ ...result, type: 'ready' });
       return;
     }
-    const plan = data.speakers ? dialoguePlan(data.text, data.speakers, data.variation, data.previewSpeaker) : narrationPlan(data.text, data.preview, data.variation);
-    const result = await renderNarration(loadEngine, plan, data, progress);
+    if (data.cues) {
+      const result = await renderMatched(loadEngine, data, progress);
+      self.postMessage({ type: 'ready', ...await setSpeechBreaths(result, data.breathDb ?? 0) });
+      return;
+    }
+    if (data.replacement?.operation === 'remove' || data.replacement?.take) {
+      const { track, index, take, operation } = data.replacement;
+      const result = await spliceDialogueLine(track, index, data.text, take, operation);
+      self.postMessage({ type: 'ready', ...await setSpeechBreaths(result, data.breathDb ?? 0) });
+      return;
+    }
+    const plan = data.speakers ? dialoguePlan(data.text, data.speakers, data.variation, data.previewSpeaker, data.replacement?.operation === 'insert') : narrationPlan(data.text, data.preview, data.variation);
+    let result = await renderNarration(loadEngine, plan, data, progress);
+    if (data.replacement) {
+      const { track, index, operation } = data.replacement;
+      result = await spliceDialogueLine(track, index, data.text, result, operation);
+    } else if (data.speakers) {
+      result.lines = dialogueLines(data.text, plan, result.cues, result.duration);
+    }
+    result = await setSpeechBreaths(result, data.breathDb ?? 0);
     self.postMessage({ type: 'ready', ...result });
   } catch (error) {
     self.postMessage({ type: 'error', message: error.message || String(error) });

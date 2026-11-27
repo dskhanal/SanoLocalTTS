@@ -64,3 +64,17 @@ export function applyExpression(samples, rate, profile, manualPitch = 0) {
   }
   return result;
 }
+
+// Bring nonzero model endpoints to silence before phrases are joined. The
+// two-millisecond ramp stays inside the existing audio and caption boundaries.
+export function softenSpeechEdges(samples, rate) {
+  const frames = Math.min(Math.round(rate * 0.002), Math.floor(samples.length / 2));
+  if (!frames || (samples[0] === 0 && samples.at(-1) === 0)) return samples;
+  const output = samples.slice();
+  for (let i = 0; i < frames; i++) {
+    const gain = 0.5 - 0.5 * Math.cos(Math.PI * i / frames);
+    output[i] *= gain;
+    output[output.length - 1 - i] *= gain;
+  }
+  return output;
+}

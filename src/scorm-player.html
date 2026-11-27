@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chapter player</title>
+<style>
+:root { color-scheme:dark; --bg:#151a21; --rail:#0d1117; --panel:#1d232c; --selected:#222a34; --track:#36414f; --ink:#eef2f6; --body:#c6cfd8; --muted:#a4b1bf; --accent:#9ce3a1; --on-accent:#101710 }
+:root[data-theme=light] { color-scheme:light; --bg:#f8fafb; --rail:#edf1f3; --panel:#fff; --selected:#dbe4e9; --track:#a6b2be; --ink:#18222d; --body:#354351; --muted:#526170 }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--body); font:16px/1.5 Inter,system-ui,sans-serif }
+[hidden]{display:none!important}
+:root{--rail-width:clamp(210px,24vw,300px);--pad:clamp(20px,3.2vw,48px)}
+button,select,input,summary,a{font:inherit}
+button,select,summary,.download{background:var(--panel);color:var(--ink);border:1px solid var(--track);border-radius:10px;padding:9px 13px;cursor:pointer}
+button:disabled{opacity:.38;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+h1,h2,p{margin:0} h1{color:var(--ink);letter-spacing:-.035em;line-height:1.13;overflow-wrap:anywhere}
+.cover{min-height:100svh;display:grid;align-content:center;gap:32px;padding:80px 5vw}
+.cover-grid{
+ background:color-mix(in srgb,var(--accent) 12%,var(--panel));
+ border-radius:20px;padding:clamp(18px,3vw,44px);
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.14fr);gap:24px 5vw;align-items:center;max-width:1450px;width:100%;margin:auto}
+.cover-grid:has(img[hidden]){grid-template-columns:minmax(0,720px);justify-content:center}
+.cover h1{grid-column:1/-1;text-align:center;text-wrap:balance;font-size:clamp(2rem,4vw,4rem)}
+#cover-image{width:100%;aspect-ratio:1.82;object-fit:contain;background:var(--panel);border:1px solid var(--track);border-radius:20px}
+#description{margin-top:18px;white-space:pre-line}
+#metadata,.muted,small,.times{color:var(--muted)}
+#metadata{margin:20px 0}
+.cover-actions,.tools,.mode-row,.segment,.stepper,.palette{display:flex;align-items:center;gap:8px}
+#lms-activity-note{color:var(--muted);font-size:.85rem;margin:0 0 1rem}.cover-actions{flex-wrap:wrap}.cover-actions>*{padding:13px 18px;text-decoration:none}
+#begin,#play,.segment button[aria-pressed=true]{background:var(--accent);color:var(--on-accent);font-weight:700}
+.panel,.player{background:var(--panel);border-radius:16px}
+h2,.panel legend{font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+#nav button{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;padding:8px 0;overflow-wrap:anywhere}
+.number{background:var(--selected);color:var(--ink);border-radius:7px;min-width:32px;text-align:center;padding:4px}
+.cover-progress{text-align:center;font-size:.92rem}.cover-progress button{border:0;text-decoration:underline;background:none}
+.layout{display:grid;grid-template-columns:var(--rail-width) minmax(0,1fr);min-height:100svh}
+aside{background:var(--rail);padding:22px 16px}#title{font-weight:700;text-align:left;border:0;background:none;display:flex;gap:12px}
+progress{width:100%;height:5px;accent-color:var(--accent);display:block;margin:6px 0 18px}
+#nav button{width:100%;text-align:left;background:transparent;border:0;padding:12px 10px;grid-template-columns:auto 1fr}
+#nav button[aria-current=true]{background:var(--selected)}#nav button[aria-current=true] .number{background:var(--accent);color:var(--on-accent)}
+#nav small{display:block}.mobile-chapters{display:none}
+#search{width:100%;margin:8px 0;padding:10px;background:var(--panel);border:1px solid var(--track);border-radius:8px;color:var(--ink)}
+@media(max-width:760px){aside .rail-tools{display:block}.rail-tools #completed-count,.rail-tools progress{display:none}aside #nav.searching{display:block}}
+.lesson-main{min-width:0;display:flex;flex-direction:column;padding:16px var(--pad) 136px}
+.tools{min-height:44px;flex-wrap:wrap}.tools .segment{margin-left:auto}
+.segment{border:1px solid var(--track);background:var(--panel);border-radius:10px;padding:3px;gap:2px}
+.segment button{flex:1;border:0;padding:7px 12px}
+.reading{display:flex;flex-direction:column;flex:1;margin:0 auto;width:min(100%,900px);text-align:center;padding:clamp(20px,4svh,44px) 0 0}
+#heading{font-size:clamp(1.8rem,3.4vw,3.2rem);margin:0 0 30px}
+.reading:has(#script:not([hidden])) #heading{margin-bottom:42px}
+#heading-slot{display:grid;grid-template-rows:1fr}#heading-slot>div{min-height:0;overflow:hidden}
+#caption-area{flex:1;display:grid;align-content:center;font-size:clamp(1.45rem,2.8vw,2.4rem)}
+#caption{display:grid;align-items:center;min-height:3lh;text-wrap:pretty;line-height:var(--caption-spacing,1.65);font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+#caption-line:not(:empty){display:block;padding:.25em .6em;border-radius:12px}
+:root[data-highlight=on] #caption-line{background:color-mix(in srgb,var(--highlight) 20%,var(--bg))}
+mark{background:transparent;color:inherit}
+:root[data-underline=on] :is(mark,.spoken){text-decoration:underline var(--underline-color) .1em;text-underline-offset:.16em}
+#script{max-width:64ch;margin-inline:auto;text-align:left;line-height:1.75}#script p+p{margin-top:1em}
+.player{position:fixed;bottom:20px;left:calc(var(--rail-width) + var(--pad));right:var(--pad);padding:14px 18px;display:flex;align-items:center;gap:10px}
+#mute svg,#rewind-five svg,#forward-five svg{display:block}
+.player button{border:0;padding:8px}.player #play{border-radius:50%;width:56px;height:56px;flex:none}
+.timeline{flex:1;min-width:0}.times{display:flex;justify-content:space-between;font-size:.8rem}#seek{width:100%;accent-color:var(--accent)}
+#chapter-complete{color:var(--accent)}
+.settings{position:fixed;top:15px;right:var(--pad);z-index:4}
+summary{list-style:none}summary::-webkit-details-marker{display:none}
+.panel{position:absolute;right:0;top:0;width:min(330px,calc(100vw - 32px));max-height:90svh;overflow:auto;border:1px solid var(--track);padding:18px;box-shadow:0 12px 50px #0005}
+.panel header,.mode-row,.stepper{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.panel fieldset{border:0;padding:0;margin:18px 0 0;min-width:0}.panel legend{margin-bottom:8px;font-weight:700}
+.mode-row{padding:5px 0}.mode-row label{cursor:pointer}.panel input{accent-color:var(--accent)}
+.palette button,.palette input,.mode-row input[type=color]{width:30px;height:30px;border-radius:50%;padding:2px;border:1px solid var(--track);cursor:pointer}
+.stepper{margin-bottom:8px}.stepper span{margin-right:auto}
+@media(prefers-reduced-motion:no-preference){#caption-line.solo-word{opacity:var(--word-opacity,1)}}
+@media(min-width:761px){#cover-title{width:90%;justify-self:center;margin-bottom:24px}}
+@media(max-width:760px){
+.cover{display:block;padding:68px 20px 165px}.cover-grid,.cover-grid:has(img[hidden]){display:flex;flex-direction:column;align-items:stretch;gap:20px}.cover h1{font-size:1.9rem;margin-bottom:20px}.cover-details{order:2}
+.cover-actions{position:fixed;bottom:0;left:0;right:0;background:var(--panel);padding:14px 20px max(14px,env(safe-area-inset-bottom));display:grid;text-align:center;border-radius:18px 18px 0 0;z-index:2}.download{border:0}.cover-progress{margin-top:22px}
+.layout{display:flex;flex-direction:column}aside{background:none;padding:12px 20px 0}#title{padding-right:52px;min-height:44px}
+.rail-tools,#nav,.chapter-count,#aa{display:none}.mobile-chapters{display:block;width:100%;margin-top:10px}
+.reading{padding-top:clamp(20px,5svh,44px)}
+.lesson-main{flex:1;padding:12px 20px 165px}.tools{padding:0}.tools .segment{width:100%}
+.player{left:0;right:0;bottom:0;border-radius:18px 18px 0 0;display:grid;grid-template-columns:repeat(6,auto);justify-content:space-between;padding:14px 16px max(14px,env(safe-area-inset-bottom));gap:3px}
+.timeline{grid-row:1;grid-column:1/-1}#mute{display:none}#playback-speed{font-size:.8rem;padding:4px;min-height:32px;border-radius:7px}.settings{right:16px;top:12px}summary span{display:none}
+}
+.bookmarks{position:relative}
+.bookmark-panel{position:absolute;z-index:3;top:calc(100% + 6px);left:0;width:min(320px,calc(100vw - 40px));padding:14px;border:1px solid var(--track);border-radius:12px;background:var(--panel);box-shadow:0 10px 30px #0004}
+#bookmark-list{list-style:none;padding:0;margin:0;max-height:40vh;overflow:auto}
+#bookmark-list li{display:flex;align-items:center;gap:6px;margin-top:8px}
+#bookmark-list button:first-child{flex:1;text-align:left;overflow-wrap:anywhere}
+#bookmark-note{color:var(--muted);font-size:.85rem;margin-top:6px}
+.cover-actions .download{display:inline-flex;align-items:center;justify-content:center;justify-self:center;gap:.45rem;background:transparent;border:0;padding:8px 10px;font-size:.85rem;font-weight:600;color:var(--body);text-decoration:none}
+.download svg{flex:none}
+.download small{font-size:.72rem;font-weight:500;color:var(--muted)}
+.download:is(:hover,:focus-visible){background:var(--selected);color:var(--ink)}
+.download:is(:hover,:focus-visible) span{text-decoration:underline;text-underline-offset:.2em}
+.tools button,.tools summary,.settings summary{font-size:.88rem;padding:6px 10px}
+.bookmarks summary{display:grid;place-items:center;min-height:32px}
+#search{font-size:.87rem;padding:7px 9px}
+#nav button{font-size:.88rem;line-height:1.35;padding:8px 4px;gap:6px;grid-template-columns:12px auto 1fr}
+#nav .number{min-width:26px;padding:3px}
+.nav-tick{font-size:.8rem;color:var(--ink)}
+@media(min-width:761px){#chapter-complete{display:none}}
+.reading:has(#script[hidden]){display:grid;align-content:center}
+.reading:has(#script[hidden]) :is(#heading-slot,#caption-area){grid-area:1/1;align-self:center}
+.reading:has(#script[hidden]) #heading{
+ margin:0 auto;max-width:28ch;font-size:clamp(2rem,4.2vw,3.75rem);
+ font-weight:750;letter-spacing:-.035em;line-height:1.12;text-wrap:balance
+}
+.reading:has(#script[hidden]) #heading::after{
+ content:"";display:block;width:2.25rem;height:3px;margin:.32em auto 0;
+ border-radius:2px;background:var(--accent)
+}
+.reading:has(#script[hidden]):not(.title-first) #heading-slot,
+.reading.title-first:has(#script[hidden]) #caption-area{opacity:0;visibility:hidden}
+@media(prefers-reduced-motion:no-preference){
+ .reading:has(#script[hidden]) :is(#heading-slot,#caption-area){transition:opacity .22s ease-out,visibility .22s}
+}
+.tools>.settings{position:relative;inset:auto}
+.tools>:is(.segment,#aa,#fullscreen),.tools summary{height:36px;box-sizing:border-box}
+.tools summary,#fullscreen:not([hidden]){display:flex;align-items:center;justify-content:center;gap:4px}
+.tools>.segment{padding-block:2px}
+.tools>.segment button{height:100%;padding-block:0}
+@media(max-width:760px){.tools>.segment{width:auto;flex:1}.tools>.settings .panel{position:fixed;top:12px;right:16px}}
+@media(max-width:360px){.player button{padding:5px}.player #play{width:44px;height:44px}}
+.sidebar-steps{display:none}
+@media(min-width:761px){
+ aside{display:flex;flex-direction:column}
+ .sidebar-steps{display:flex;justify-content:space-between;gap:8px;margin-top:auto;padding-top:20px}
+}
+</style></head><body>
+<main class="cover" id="cover"><div class="cover-grid"><h1 id="cover-title"></h1><div class="cover-details"><p id="description" hidden></p><p id="metadata"></p><p id="lms-activity-note" hidden>Your learning platform records lesson activity, including chapter time, repeat views and chapter searches.</p><div class="cover-actions"><button id="begin">▶　Begin</button><a class="download" href="script.txt" download="script.txt"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span>Download script</span> <small>.txt</small></a></div></div><img id="cover-image" hidden alt=""></div><div class="cover-progress"><output id="cover-progress"></output> <button id="reset-progress">Reset progress</button></div></main>
+<div class="layout" id="lesson-layout" hidden><aside><button id="title" title="Return to project cover"></button><div class="rail-tools"><small id="completed-count"></small><progress id="completed-meter"></progress><section id="search-panel"><input type="search" id="search" placeholder="Search titles and scripts" aria-label="Search chapter titles and scripts"><div role="status" id="search-results"></div></section></div><nav id="nav" aria-label="Chapters"></nav><select class="mobile-chapters" id="chapters" aria-label="Chapter"></select><nav class="sidebar-steps" aria-label="Chapter navigation"><button id="sidebar-back">Back</button><button id="sidebar-next">Next</button></nav></aside>
+<main class="lesson-main"><div class="tools"><small class="chapter-count" id="position"></small><details class="bookmarks" id="bookmarks"><summary aria-label="Bookmarks" title="Bookmarks"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></summary><section class="bookmark-panel" aria-label="Listening bookmarks"><button id="add-bookmark">Bookmark this moment</button><p id="bookmark-note" role="status"></p><ul id="bookmark-list"></ul></section></details><div class="segment"><button id="caption-tab" aria-pressed="true">Captions</button><button id="script-tab" aria-pressed="false">Script</button></div><button id="aa" aria-label="Text settings">Aa</button><button id="fullscreen" hidden aria-label="Enter full screen" title="Enter full screen" aria-pressed="false"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path id="fullscreen-icon" d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg></button></div>
+<div class="reading" id="reading" tabindex="-1"><div id="heading-slot"><div><h1 id="heading" tabindex="-1"></h1></div></div><div id="caption-area"><p id="caption"><span id="caption-line"></span></p></div><section id="script" hidden></section></div>
+<section class="player" aria-label="Playback"><audio id="audio" preload="metadata" src="audio.wav"></audio><button id="back" aria-label="Previous chapter">⏮</button><button id="rewind-five" aria-label="Rewind five seconds" title="Rewind five seconds"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path d="M8 2 4 6l4 3M4.5 6H13a8 8 0 1 1-8 9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><text x="12.5" y="17.5" text-anchor="middle" fill="currentColor" font-size="10" font-weight="700">5</text></svg></button><button id="play" aria-label="Play">▶</button><button id="forward-five" aria-label="Forward five seconds" title="Forward five seconds"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path transform="translate(24 0) scale(-1 1)" d="M8 2 4 6l4 3M4.5 6H13a8 8 0 1 1-8 9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><text x="12.5" y="17.5" text-anchor="middle" fill="currentColor" font-size="10" font-weight="700">5</text></svg></button><button id="next" aria-label="Next chapter">⏭</button><div class="timeline"><input type="range" id="seek" aria-label="Seek audio" min="0" max="1" step="any" value="0"><div class="times"><span id="elapsed"></span><span id="chapter-complete" aria-label="Chapter complete" hidden>✓</span><span id="duration"></span></div></div><button id="mute" aria-label="Mute audio" title="Mute audio" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id="mute-indicator" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg></button><select id="playback-speed" aria-label="Playback speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select></section></main></div>
+<div class="settings" id="display-settings"><details id="mode-menu"><summary aria-label="Display settings">☷ <span>Display</span></summary><section class="panel" aria-label="Display settings"><header><strong>Display</strong><button id="close-display" aria-label="Close display settings">×</button></header>
+<fieldset><legend>Theme</legend><div class="segment" id="theme-buttons"></div><select hidden id="theme"><option value="dark">Dark</option><option value="light">Light</option></select></fieldset>
+<fieldset><legend>Accent colour</legend><div class="palette" id="palette"><input type="color" id="color" value="#9ce3a1" aria-label="Custom accent colour"></div></fieldset>
+<fieldset><legend>Text</legend><div class="stepper"><span>Size</span><button id="caption-smaller" aria-label="Decrease size">−</button><output id="caption-size"></output><button id="caption-larger" aria-label="Increase size">+</button></div><div class="segment" id="spacing-buttons"></div><select hidden id="caption-spacing"><option value="1.35">Compact</option><option value="1.65" selected>Standard</option><option value="2">Wide</option></select></fieldset>
+<fieldset><legend>Captions</legend><div class="mode-row"><label><input id="highlight-enabled" type="checkbox" role="switch" checked> Highlight caption line</label>
+<input type="color" id="highlight-color" value="#9ce3a1" aria-label="Caption line highlight color" title="Caption line highlight color"></div>
+<div class="mode-row"><label><input id="underline-enabled" type="checkbox" role="switch"> Underline spoken words</label>
+<input type="color" id="underline-color" value="#5685df" aria-label="Spoken word underline color" title="Spoken word underline color"></div>
+<div class="mode-row"><label><input id="hide-spoken" type="checkbox" role="switch"> Only show spoken word</label></div>
+</fieldset></section></details></div>
+<script src="lesson.js"></script><script src="player.js"></script></body></html>

@@ -1,0 +1,7 @@
+YAMNet by Google LLC, licensed under the Apache License 2.0.
+https://github.com/tensorflow/models/tree/master/research/audioset/yamnet
+ONNX conversion by mydubber-org. Model and license are hosted alongside the app.
+https://huggingface.co/mydubber-org/yamnet-onnx/tree/fc1697c7001385c7aead5a7411cf0474a4812a5d
+AudioSet ontology and class labels by Google, licensed under CC BY 4.0.
+https://research.google.com/audioset/ontology/
+https://creativecommons.org/licenses/by/4.0/

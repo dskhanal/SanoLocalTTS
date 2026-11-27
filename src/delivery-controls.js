@@ -1,3 +1,4 @@
+import { spaceControls } from './space-controls.js';
 import { expressionControls } from './expression.js';
 import { defaultVariation } from './script-delivery.js';
 
@@ -7,14 +8,15 @@ export function setupDeliveryControls(container, prefix, onChange) {
   const template = document.getElementById('delivery-template').content.cloneNode(true);
   for (const node of template.querySelectorAll('[id]')) node.id = prefix + node.id;
   for (const node of template.querySelectorAll('[for]')) node.setAttribute('for', prefix + node.getAttribute('for'));
-  container.append(template);
+  container.prepend(template);
   const control = id => document.getElementById(prefix + id);
   const expression = expressionControls(control('tts-expression'), () => {});
+  const effects = spaceControls(container.querySelector('.space-controls'), prefix ? ' for replacement voice' : ' for narration');
   let seed = 0;
 
   function settings() {
     const values = Object.fromEntries(voiceSettingIds.map(id => [id, control(id).value]));
-    return { ...values, ...expression.settings(), variation: {
+    return { ...values, ...expression.settings(), ...effects.settings(), variation: {
       volume: control('volume-variation').value, repeat: control('repeat-words').checked,
       slow: control('slow-phrases').checked, seed
     } };
@@ -40,6 +42,7 @@ export function setupDeliveryControls(container, prefix, onChange) {
     control('repeat-words').checked = variation.repeat;
     control('slow-phrases').checked = variation.slow;
     expression.restore(values);
+    effects.restore(values);
     update();
   } };
 }

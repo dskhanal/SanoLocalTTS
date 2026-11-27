@@ -5,3 +5,15 @@ export const kokoroDirectory = 'kokoro/' + kokoroRevision;
 export const piperDirectory = 'piper/' + piperRevision;
 export const vctkRevision = '322afd6339654a6ecffc09c290b246e600d43536';
 export const vctkDirectory = 'vctk/' + vctkRevision;
+export const soundRevision = 'fc1697c7001385c7aead5a7411cf0474a4812a5d';
+export const soundDirectory = 'yamnet/' + soundRevision;
+export const whisperRevision = '79fb389fc764e7c395bd330e9531d9d32ada7049';
+
+// Keep explicit downloads in the same caches that the inference workers read.
+export const modelCaches = {
+  kokoro: 'transformers-cache',
+  profiles: 'sano-local-tts-kokoro-profiles',
+  piper: 'kokoro-studio-piper',
+  vctk: 'sano-local-tts-vctk',
+  whisper: 'sano-local-tts-whisper-' + whisperRevision
+};

@@ -5,3 +5,7 @@ dist/
 /public/models/kokoro/
 /public/models/piper/
 /public/models/vctk/
+/public/models/yamnet/
+
+.DS_Store
+/.local-dev/

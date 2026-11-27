@@ -1,11 +1,15 @@
+import { genericSoundItems } from './recording-cuts.js';
+import { chapterTracks, joinChapters } from './project-chapters.js';
 import { Zip, ZipPassThrough } from 'fflate';
-import { captionText, captionFilename } from './caption-language.js';
+import { soundOnly, captionText, captionFilename } from './caption-language.js';
 import { captionsFile } from './audio.js';
 
-import { blankScript, scriptLimit, withDefaultPauses } from './script-delivery.js';
+import { blankScript, narrationPlan, scriptLimit, withDefaultPauses } from './script-delivery.js';
 
-import { speakerSettings, validSpeaker } from './dialogue.js';
-import { customSoundName, soundSamples, validSoundMix } from './sound-samples.js';
+import { setSpeechBreaths } from './speech-breaths.js';
+import { dialogueLines } from './dialogue-takes.js';
+import { dialoguePlan, speakerSettings, validSpeaker } from './dialogue.js';
+import { customSoundName, retiredSample, soundSamples, validSoundMix } from './sound-samples.js';
 import { voiceIds } from './voices.js';
 
 import { defaultDialogueTheme, knownDialogueTheme } from './dialogue-themes.js';
@@ -30,19 +34,29 @@ export async function projectFile(project) {
   const blobs = new Map();
   function trackRef(track) {
     if (!track) return null;
-    if (!blobs.has(track.blob)) blobs.set(track.blob, blobs.size);
-    return { asset: blobs.get(track.blob), name: track.name, cues: track.cues ?? [] };
+    const original = track.dryBlob ?? track.blob;
+    if (!blobs.has(original)) blobs.set(original, blobs.size);
+    return { asset: blobs.get(original), breathDb: track.breathDb || undefined, breathRanges: track.breathRanges, name: track.name, cues: track.cues ?? [], lines: track.lines ?? undefined };
+  }
+  function recordRef(track) {
+    return track ? { ...trackRef(track), wordCuts: track.wordCuts, captionsChecked: track.captionsChecked, soundScan: track.soundScan } : null;
   }
   const pages = project.pages.map(page => ({
-    ...page, voice: trackRef(page.voice), dialogue: trackRef(page.dialogue), record: trackRef(page.record), matched: trackRef(page.matched),
+    ...page, voice: trackRef(page.voice), dialogue: trackRef(page.dialogue), record: recordRef(page.record), matched: trackRef(page.matched),
     sounds: Object.fromEntries(Object.entries(page.sounds ?? {}).map(([name, clip]) => [name, trackRef(clip)])),
-    recorder: { ...page.recorder, original: trackRef(page.recorder.original) }
+    recorder: { ...page.recorder, editSource: recordRef(page.recorder.editSource), original: trackRef(page.recorder.original) }
   }));
-  const header = JSON.stringify({ format, version, name: project.name, activePage: project.activePage, pages });
+  const header = JSON.stringify({ format, version, coverImage: project.coverImage, coverDescription: project.coverDescription, playerTiming: project.playerTiming, name: project.name, activePage: project.activePage, skipEmptyChapters: project.skipEmptyChapters, chapterGap: project.chapterGap, chapterFormat: project.chapterFormat, pages });
   const parts = [header.slice(0, -1), ',"audio":['];
   let separator = '';
   for (const blob of blobs.keys()) {
-    parts.push(separator, '"', await base64(blob), '"');
+    parts.push(separator, '"');
+    // Multiples of three bytes concatenate as a single valid base64 string.
+    const chunkSize = 3 * 1024 * 1024;
+    for (let i = 0; i < blob.size; i += chunkSize) {
+      parts.push(new Blob([await base64(blob.slice(i, i + chunkSize))]));
+    }
+    parts.push('"');
     separator = ',';
   }
   parts.push(']}');
@@ -87,6 +101,8 @@ export async function openProject(file, validateSettings) {
   check(title(data.name) && Array.isArray(data.pages) && data.pages.length > 0 &&
     Number.isInteger(data.activePage) && data.activePage >= 0 && data.activePage < data.pages.length &&
     Array.isArray(data.audio), 'Invalid project name, active page, or contents.');
+  check(Number.isFinite(data.chapterGap ?? 0) && (data.chapterGap ?? 0) >= 0 &&
+    ['SRT', 'VTT'].includes(data.chapterFormat ?? 'SRT'), 'Invalid chapter export settings.');
   const assets = data.audio.map(loadAudio);
   function restoreTrack(ref) {
     if (ref === null) return null;
@@ -101,9 +117,32 @@ export async function openProject(file, validateSettings) {
           Object.entries(cue.edits).every(([lang, text]) => ['en-US', 'en-GB'].includes(lang) && typeof text === 'string'), 'Invalid regional caption edits.');
       }
       previous = cue.end;
-      return { start: cue.start, end: cue.end, text: cue.text, edits: cue.edits };
+      check(cue.breathEnd === undefined || typeof cue.breathEnd === 'boolean', 'Invalid narration sentence boundary.');
+      return { start: cue.start, end: cue.end, text: cue.text, edits: cue.edits, breathEnd: cue.breathEnd };
     });
     return { ...audio, name: ref.name, cues };
+  }
+  function restoreRecord(ref) {
+    const record = restoreTrack(ref);
+    if (record) record.captionsChecked = ref.captionsChecked === true || Array.isArray(ref.wordCuts);
+    if (record && ref.wordCuts !== undefined) {
+      let previousStart = 0, speechEnd = 0;
+      check(Array.isArray(ref.wordCuts) && ref.wordCuts.every(word => {
+        if (!word || typeof word.text !== 'string' || !word.text.trim() || !Number.isFinite(word.start) ||
+            !Number.isFinite(word.end) || word.start < previousStart || word.end <= word.start ||
+            word.end > record.duration + 0.0001 || (word.cut !== undefined && typeof word.cut !== 'boolean')) return false;
+        if (word.kind !== 'sound') {
+          if (word.kind !== undefined || word.start < speechEnd) return false;
+          speechEnd = word.end;
+        }
+        previousStart = word.start;
+        return true;
+      }), 'Invalid recording word or sound timings.');
+      record.soundScan = ref.soundScan === 2 ? 2 : false;
+      // Older projects saved named sound events. Their cut flags and times still apply.
+      record.wordCuts = genericSoundItems(ref.wordCuts);
+    }
+    return record;
   }
   const pages = data.pages.map((p, index) => {
     try {
@@ -114,6 +153,7 @@ export async function openProject(file, validateSettings) {
       if (data.version >= 3) {
         check(conversation && typeof conversation.script === 'string' && conversation.script.length <= scriptLimit &&
           conversation.speakers && typeof conversation.speakers === 'object' && !Array.isArray(conversation.speakers), 'Invalid dialogue script or speaker settings.');
+        check([0, 6, 12, 18].includes(conversation.breathDb ?? 0), 'Invalid dialogue breath strength.');
         if (conversation.theme === undefined) conversation.theme = defaultDialogueTheme;
         check(knownDialogueTheme(conversation.theme), 'Unknown dialogue theme.');
         // Version 3 used the page's delivery controls for every speaker.
@@ -143,27 +183,87 @@ export async function openProject(file, validateSettings) {
         }
       } else if (data.version >= 7) {
         soundMixes = p.soundMixes ?? {};
+        // A former built-in can have saved mix settings without an uploaded clip.
+        for (const name of Object.keys(soundMixes)) {
+          if (retiredSample(name) && !Object.hasOwn(sounds, name)) delete soundMixes[name];
+        }
         check(soundMixes && typeof soundMixes === 'object' && !Array.isArray(soundMixes) &&
           Object.entries(soundMixes).every(([name, mix]) =>
             (Object.hasOwn(soundSamples, name) || Object.hasOwn(sounds, name)) && validSoundMix(mix)), 'Invalid sound cue settings.');
       }
       const dialogue = data.version >= 3 ? restoreTrack(p.dialogue) : null;
+      if (dialogue && p.dialogue.lines !== undefined) {
+        const lines = p.dialogue.lines;
+        check(dialogue.rate === 24000 && Array.isArray(lines) && lines.length > 0 && lines.length <= scriptLimit &&
+          lines.every(line => line && typeof line.text === 'string' && line.text.trim() && line.text.length <= scriptLimit && !line.text.includes('\n') &&
+            Number.isSafeInteger(line.frames) && line.frames > 0), 'Invalid dialogue line map.');
+        let end = 0, cueIndex = 0;
+        for (const line of lines) {
+          end += line.frames;
+          while (cueIndex < dialogue.cues.length && Math.round(dialogue.cues[cueIndex].start * 24000) < end) {
+            check(Math.round(dialogue.cues[cueIndex++].end * 24000) <= end, 'A caption crosses a dialogue line boundary.');
+          }
+        }
+        check(end === Math.round(dialogue.duration * 24000), 'Invalid dialogue line duration.');
+        dialogue.lines = lines;
+      } else if (dialogue?.rate === 24000) {
+        // Older projects only stored captions. Reuse them when they still match
+        // the saved script exactly, including pauses and repeated speaker turns.
+        try {
+          const plan = dialoguePlan(conversation.script, conversation.speakers, p.settings.variation);
+          dialogue.lines = dialogueLines(conversation.script, plan, dialogue.cues, dialogue.duration, true);
+        } catch { /* The draft can differ from the last generated track. */ }
+      }
       const voice = restoreTrack(p.voice);
-      const record = restoreTrack(p.record);
+      if (voice && voice.cues.every(cue => cue.breathEnd === undefined)) {
+        // Older projects may contain a draft that differs from the generated narration.
+        // Recover sentence boundaries only when the saved cues match the synthesis plan.
+        try {
+          const plan = narrationPlan(p.script.trim(), false, p.settings.variation).filter(part => part.sound || part.text);
+          if (plan.length === voice.cues.length && plan.every((part, i) =>
+            (part.caption ?? part.text ?? '[' + part.sound + ']') === voice.cues[i].text)) {
+            plan.forEach((part, i) => { voice.cues[i].breathEnd = Boolean(part.breathEnd); });
+          }
+        } catch { /* A saved draft can be incomplete. */ }
+      }
+      const record = restoreRecord(p.record);
+      const editSource = restoreRecord(p.recorder.editSource ?? null);
       const matched = data.version >= 5 ? restoreTrack(p.matched) : null;
+      if (matched && p.matched.breathRanges !== undefined) {
+        const ranges = p.matched.breathRanges;
+        let previous = 0, cueIndex = 0;
+        check(Array.isArray(ranges) && ranges.every(range => {
+          if (!range || !Number.isFinite(range.start) || !Number.isFinite(range.end) ||
+            range.start < previous || range.end <= range.start || range.end > matched.duration) return false;
+          while (cueIndex < matched.cues.length && Math.round(matched.cues[cueIndex].end * matched.rate) <= Math.round(range.start * matched.rate)) cueIndex++;
+          const cue = matched.cues[cueIndex];
+          previous = range.end;
+          return cue && Math.round(range.start * matched.rate) >= Math.round(cue.start * matched.rate) &&
+            Math.round(range.end * matched.rate) <= Math.round(cue.end * matched.rate);
+        }), 'Invalid replacement voice breath timing.');
+        matched.breathRanges = ranges;
+      }
       const matchVoice = p.matchVoice ?? p.settings.voice;
       check(voiceIds.includes(matchVoice) && (!matched || (record && matched.duration === record.duration)), 'Invalid matched voiceover.');
       const original = restoreTrack(p.recorder.original);
-      check(record ? original && record.rate === 48000 && original.rate === 48000 && record.duration === original.duration : !original, 'Invalid original recording.');
+      check(record ? original && record.rate === 48000 && original.rate === 48000 && (editSource ?? record).duration === original.duration : !original, 'Invalid original recording.');
       const script = data.version === 1 ? withDefaultPauses(p.script) : p.script;
-      return { title: p.title, script, sounds, soundMixes, settings: p.settings, mode: p.mode, source: p.source, voice, record, matched, matchVoice, matchSettings: p.matchSettings ?? null, dialogue, conversation: conversation ?? { theme: defaultDialogueTheme, script: blankScript, speakers: {} },
-        recorder: { expression: p.recorder.expression, appliedStyle: p.recorder.appliedStyle, original } };
+      check(p.chapterTrack === undefined || p.chapterTrack === 'skip' || Object.hasOwn(chapterTracks, p.chapterTrack), 'Invalid chapter audio selection.');
+      return { title: p.title, chapterOrder: Number.isSafeInteger(p.chapterOrder) ? p.chapterOrder : undefined, chapterTrack: p.chapterTrack, script, sounds, soundMixes, settings: p.settings, mode: p.mode, source: p.source, voice, record, matched, matchVoice, matchSettings: p.matchSettings ?? null, dialogue, conversation: conversation ?? { theme: defaultDialogueTheme, script: blankScript, speakers: {} },
+        recorder: { editSource, expression: p.recorder.expression, appliedStyle: p.recorder.appliedStyle, appliedEffects: p.recorder.appliedEffects, original } };
     } catch (error) { throw new Error('Page ' + (index + 1) + ' — ' + error.message); }
   });
-  return { name: data.name, activePage: data.activePage, pages };
+  for (const [i, page] of pages.entries()) {
+    for (const source of ['dialogue', 'voice', 'matched']) {
+      const strength = data.pages[i][source]?.breathDb ?? 0;
+      check([0, 6, 12, 18].includes(strength), 'Invalid saved breath strength.');
+      if (strength && page[source]) page[source] = await setSpeechBreaths(page[source], strength);
+    }
+  }
+  return { coverImage: data.coverImage, coverDescription: data.coverDescription, playerTiming: data.playerTiming, name: data.name, activePage: data.activePage, skipEmptyChapters: data.skipEmptyChapters !== false, chapterGap: data.chapterGap, chapterFormat: data.chapterFormat, pages };
 }
 
-export async function projectZip(project) {
+export function createArchive() {
   const parts = [];
   let zipError;
   const zip = new Zip((error, chunk) => { if (error) zipError = error; else parts.push(chunk); });
@@ -181,28 +281,48 @@ export async function projectZip(project) {
       entry.push(new Uint8Array(), true);
     } finally { reader.releaseLock(); }
   }
-  await add('project.json', await projectFile(project));
+  function finish() {
+    zip.end();
+    if (zipError) throw zipError;
+    return new Blob(parts, { type: 'application/zip' });
+  }
+  return { add, finish };
+}
+
+export async function chapterZip(project) {
+  const { wav, captions } = await joinChapters(project);
+  const name = safeName(project.name);
+  const { add, finish } = createArchive();
+  await add(name + '.wav', wav);
+  await add(name + '.' + (project.chapterFormat ?? 'SRT').toLowerCase(), captions);
+  return finish();
+}
+
+export async function projectZip(project, selectedPages) {
+  const { add, finish } = createArchive();
+  if (!selectedPages) await add('project.json', await projectFile(project));
   for (const [i, page] of project.pages.entries()) {
+    if (selectedPages && !selectedPages.has(i)) continue;
     const language = page.settings.captionLocale ?? 'original';
     const dir = String(i + 1).padStart(3, '0') + '-' + safeName(page.title) + '/';
-    for (const [name, clip] of Object.entries(page.sounds ?? {})) {
-      await add(dir + 'sounds/' + name + '.wav', clip.blob);
-    }
-    await add(dir + 'script.txt', new Blob([page.script]));
-    if (page.conversation.script && page.conversation.script !== blankScript) {
-      await add(dir + 'dialogue.txt', new Blob([page.conversation.script]));
+    if (!selectedPages) {
+      for (const [name, clip] of Object.entries(page.sounds ?? {})) {
+        await add(dir + 'sounds/' + name + '.wav', clip.blob);
+      }
+      await add(dir + 'script.txt', new Blob([page.script]));
+      if (page.conversation.script && page.conversation.script !== blankScript) {
+        await add(dir + 'dialogue.txt', new Blob([page.conversation.script]));
+      }
     }
     for (const [type, track] of [['narration', page.voice], ['dialogue', page.dialogue], ['recording', page.record], ['matched-voiceover', page.matched]]) {
       if (!track) continue;
       await add(dir + type + '.wav', track.blob);
-      if (track.cues.some(cue => !captionText(cue, language).trim())) throw new Error('Complete the empty ' + type + ' caption on page ' + (i + 1) + ', or save the draft with Save JSON.');
+      if (track.cues.some(cue => !soundOnly(cue, language) && !captionText(cue, language).trim())) throw new Error('Complete the empty ' + type + ' caption on page ' + (i + 1) + ', or save the draft with Save JSON.');
       if (!track.cues.length) continue;
       for (const format of ['SRT', 'VTT']) {
         await add(dir + captionFilename(type, format, language), new Blob([captionsFile(track.cues, format, language)]));
       }
     }
   }
-  zip.end();
-  if (zipError) throw zipError;
-  return new Blob(parts, { type: 'application/zip' });
+  return finish();
 }

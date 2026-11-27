@@ -28,12 +28,23 @@ for (const stem of ['organ', 'recogn', 'real', 'custom', 'priorit', 'apolog', 's
 pair('organization', 'organisation', ['', 's', 'al']);
 pair('analyz', 'analys', ['e', 'ed', 'ing']);
 
+function sourceText(cue, language) {
+  return spellings[language] ? cue.edits?.[language] ?? cue.text : cue.text;
+}
+
+export function soundOnly(cue, language) {
+  return /^(?:\s*\[sound\]\s*)+$/i.test(sourceText(cue, language));
+}
+
 export function captionText(cue, language) {
+  const raw = sourceText(cue, language);
+  const text = /\[sound\]/i.test(raw)
+    ? raw.replace(/[ \t]*\[sound\][ \t]*/gi, ' ').replace(/ +([,.!?;:])/g, '$1').trim()
+    : raw;
   const words = spellings[language];
-  if (!words) return cue.text;
-  if (cue.edits?.[language] !== undefined) return cue.edits[language];
+  if (!words || cue.edits?.[language] !== undefined) return text;
   // Match labels and addresses in one piece so their spelling stays literal.
-  return cue.text.replace(/^\s*\[[^\]\n]+:\]|(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w.-]+\.[a-z]+|[\p{L}\p{M}\p{N}_]+/giu, word => {
+  return text.replace(/^\s*\[[^\]\n]+:\]|(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w.-]+\.[a-z]+|[\p{L}\p{M}\p{N}_]+/giu, word => {
     const lower = word.toLowerCase();
     const replacement = words.get(lower);
     if (!replacement) return word;

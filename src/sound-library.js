@@ -1,11 +1,13 @@
+import { spaceControls } from './space-controls.js';
 import { decodeMono, wavBlob } from './audio.js';
 import { defaultSoundMix, soundLoader, soundSamples } from './sound-samples.js';
 
-export function setupSounds({ editor, onChange, onBusy }) {
+export function setupSounds({ editor, removeMarkers, onChange, onBusy }) {
   const $ = id => document.getElementById(id);
   const choice = $('sound-choice');
   const player = $('sound-player');
   const message = $('sound-message');
+  const effects = spaceControls($('sound-mix').querySelector('.space-controls'), ' for clip');
   let uploads = {}, mixes = {}, previewUrl, previewRevision = 0;
   function drawChoices(selected = 'intro') {
     const names = new Set([...Object.keys(soundSamples), ...Object.keys(uploads)]);
@@ -29,6 +31,7 @@ export function setupSounds({ editor, onChange, onBusy }) {
     const adding = !choice.value;
     $('sound-mix').hidden = adding;
     $('listen-sound').disabled = $('insert-sound').disabled = adding;
+    $('remove-sound').hidden = !Object.hasOwn(uploads, choice.value) || Object.hasOwn(soundSamples, choice.value);
     $('reset-sound').hidden = !Object.hasOwn(soundSamples, choice.value) || !uploads[choice.value];
     if (adding) {
       $('sound-info').textContent = 'Upload a clip to create a cue named after the file.';
@@ -36,6 +39,7 @@ export function setupSounds({ editor, onChange, onBusy }) {
     }
     const clip = uploads[choice.value];
     const mix = mixes[choice.value] ?? defaultSoundMix;
+    effects.restore(mix);
     $('sound-volume').value = mix.volume;
     $('sound-volume-out').value = mix.volume + '%';
     $('sound-fade-in').checked = mix.fadeIn;
@@ -48,7 +52,7 @@ export function setupSounds({ editor, onChange, onBusy }) {
     stop();
     const volume = Number($('sound-volume').value);
     $('sound-volume-out').value = volume + '%';
-    mixes = { ...mixes, [choice.value]: { volume, fadeIn: $('sound-fade-in').checked, fadeOut: $('sound-fade-out').checked } };
+    mixes = { ...mixes, [choice.value]: { volume, ...effects.settings(), fadeIn: $('sound-fade-in').checked, fadeOut: $('sound-fade-out').checked } };
   };
   $('listen-sound').onclick = async () => {
     stop();
@@ -110,6 +114,20 @@ export function setupSounds({ editor, onChange, onBusy }) {
     delete uploads[choice.value];
     refresh();
     onChange();
+  };
+  $('remove-sound').onclick = () => {
+    const name = choice.value;
+    if (!Object.hasOwn(uploads, name) || Object.hasOwn(soundSamples, name)) return;
+    uploads = { ...uploads };
+    mixes = { ...mixes };
+    delete uploads[name];
+    delete mixes[name];
+    removeMarkers(name);
+    drawChoices();
+    refresh();
+    onChange();
+    choice.focus();
+    message.textContent = 'Removed [' + name + '] and its script markers from this page.';
   };
   refresh();
   return {

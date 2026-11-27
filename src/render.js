@@ -1,32 +1,24 @@
-import { applyExpression, fitDuration } from './voice-effects.js';
+import { applySpaceEffects, markedEffects } from './space-effects.js';
+import { narrationBuffer } from './narration-buffer.js';
+import { applyExpression, fitDuration, softenSpeechEdges } from './voice-effects.js';
 import { delivery } from './expression.js';
 import { soundLoader } from './sound-samples.js';
-import { scriptParts, splitScript, wavBlob, waveform } from './audio.js';
+import { scriptCaption, scriptParts, sentencePhrases, wavBlob, waveform } from './audio.js';
 import { phraseSpeed, shapeVolume, varyPhrases } from './script-delivery.js';
 
-// Dialogue may mix 22.05 kHz Piper speech with 24 kHz Kokoro speech.
-function resample(samples, from, to) {
-  if (from === to) return samples;
-  const output = new Float32Array(Math.round(samples.length * to / from));
-  for (let i = 0; i < output.length; i++) {
-    const position = i * from / to;
-    const left = Math.min(Math.floor(position), samples.length - 1);
-    const right = Math.min(left + 1, samples.length - 1);
-    output[i] = samples[left] + (samples[right] - samples[left]) * (position - left);
-  }
-  return output;
-}
+import { resample } from './resample.js';
 
 export async function renderMatched(loadEngine, settings, progress) {
   const { voice, cues, preview, speed = 1, pitch = 0, emotion, intensity, variation } = settings;
-  const profile = delivery(emotion, intensity);
   // Plan variation against the full transcript so the preview gets the same word repeats and accents.
   const loadSound = soundLoader(settings.sounds, settings.soundMixes);
   const groups = cues.map((cue, index) => scriptParts(cue.text, true).flatMap(part =>
-    part.sound ? [part] : splitScript(part.text, { validateWords: !preview || index === 0 }).map(text => ({ text }))
+    part.sound ? [part] : Array.from(sentencePhrases(part.text, { validateWords: !preview || index === 0 }),
+      sentence => sentence.map((text, i) => ({ ...part, text, sentenceEnd: i === sentence.length - 1 }))).flat()
   ));
   varyPhrases(groups.flat().filter(part => part.text), cues.map(cue => cue.text).join('\n'), variation);
   const outputCues = [];
+  const breathRanges = [];
   let lastSpeechFrame = 0;
   // Recordings are stored at 48 kHz. Use absolute frame offsets to avoid drift.
   const rate = 48000;
@@ -47,17 +39,18 @@ export async function renderMatched(loadEngine, settings, progress) {
     let speechFrames = 0, soundFrames = 0;
     for (const phrase of groups[index]) {
       if (phrase.sound) {
-        const samples = resample(await loadSound(phrase.sound), 24000, rate);
+        const samples = resample(await loadSound(phrase.sound, phrase.effects), 24000, rate);
         soundFrames += samples.length;
         parts.push({ samples, sound: true });
         continue;
       }
+      const profile = delivery(phrase.emotion ?? emotion, phrase.intensity ?? intensity);
       engine ??= await loadEngine(voice);
       const audio = await engine.generate(phrase.text, { voice, speed: phraseSpeed(speed * profile.pace, phrase) });
       if (!audio.audio.length) throw new Error('No speech returned for caption ' + (index + 1) + '.');
       const voiced = applyExpression(audio.audio, audio.sampling_rate, profile, pitch);
-      const samples = resample(shapeVolume(voiced, phrase.swell), audio.sampling_rate, rate);
-      parts.push({ samples });
+      const samples = softenSpeechEdges(resample(shapeVolume(voiced, phrase.swell), audio.sampling_rate, rate), rate);
+      parts.push({ samples, effects: phrase.effects, sentenceEnd: phrase.sentenceEnd });
       speechFrames += samples.length;
     }
     if (!parts.length) throw new Error('Enter text for caption ' + (index + 1) + '.');
@@ -68,7 +61,7 @@ export async function renderMatched(loadEngine, settings, progress) {
     if (soundFrames && speechFrames > 4 * available) {
       throw new Error('Caption ' + (index + 1) + ' would need speech faster than 4× to fit. Shorten the clip or the caption text.');
     }
-    // Stretch consecutive speech together, reserving each sound clip's full duration.
+    // Fit each sentence as a unit and keep its actual playback range separate from the caption slot.
     let cursor = start, consumed = 0, fittedFrames = 0;
     for (let i = 0; i < parts.length;) {
       const part = parts[i++];
@@ -76,7 +69,7 @@ export async function renderMatched(loadEngine, settings, progress) {
       if (!part.sound && speechFrames > available) {
         const first = i - 1;
         let run = samples.length;
-        while (i < parts.length && !parts[i].sound) run += parts[i++].samples.length;
+        while (!parts[i - 1].sentenceEnd && i < parts.length && !parts[i].sound) run += parts[i++].samples.length;
         if (i > first + 1) {
           samples = new Float32Array(run);
           let offset = 0;
@@ -88,83 +81,83 @@ export async function renderMatched(loadEngine, settings, progress) {
         consumed += run;
         const target = Math.round(consumed * available / speechFrames);
         if (target === fittedFrames) throw new Error('Choose a shorter sound clip to leave room for speech in caption ' + (index + 1) + '.');
-        samples = fitDuration(samples, rate, target - fittedFrames);
+        samples = softenSpeechEdges(fitDuration(samples, rate, target - fittedFrames), rate);
         fittedFrames = target;
       }
+      if (parts[i - 1].sentenceEnd) breathRanges.push({ start: cursor / rate, end: (cursor + samples.length) / rate });
+      if (!part.sound) samples = applySpaceEffects(samples, rate, markedEffects(settings, part.effects));
       timeline.set(samples, cursor);
       cursor += samples.length;
     }
     lastSpeechFrame = cursor;
-    outputCues.push({ ...cue, text: variation?.repeat ? groups[index].map(part => part.text ?? '[' + part.sound + ']').join(' ') : cue.text });
+    outputCues.push({ ...cue, text: variation?.repeat ? groups[index].map(part => part.caption ?? part.text ?? '[' + part.sound + ']').join(' ') : scriptCaption(cue.text) });
   }
-  applyGainAndFades([timeline], rate, Math.round(renderCues[0].start * rate), lastSpeechFrame, settings);
-  return { blob: wavBlob([timeline], rate, timeline.length), peaks: waveform([timeline], timeline.length), duration, cues: outputCues };
+  applyGainAndFades(timeline, rate, Math.round(renderCues[0].start * rate), lastSpeechFrame, settings);
+  return { blob: wavBlob([timeline], rate, timeline.length), peaks: waveform([timeline], timeline.length), duration, rate, cues: outputCues, breathRanges };
 }
 
 export async function renderNarration(loadEngine, plan, settings, progress) {
-  const chunks = [];
-  const cues = [];
-  const phrases = plan.filter(part => part.text).length;
-  let length = 0;
-  const fixedRate = settings.speakers || plan.some(part => part.sound) ? 24000 : 0;
-  const loadSound = soundLoader(settings.sounds, settings.soundMixes);
-  let rate = fixedRate;
-  let spoken = 0;
-  let pendingPause = 0;
+  const longScript = !settings.preview && settings.text?.length > 6000;
+  const buffer = narrationBuffer(longScript);
+  try {
+    const cues = [];
+    const phrases = plan.filter(part => part.text).length;
+    const fixedRate = settings.speakers || plan.some(part => part.sound) ? 24000 : 0;
+    const loadSound = soundLoader(settings.sounds, settings.soundMixes);
+    let rate = fixedRate, spoken = 0, pendingPause = 0;
 
-  function appendPause() {
-    if (!pendingPause) return;
-    const frames = Math.round(pendingPause * rate);
-    chunks.push(new Float32Array(frames));
-    length += frames;
-    pendingPause = 0;
-  }
-
-  for (const part of plan) {
-    if ('pause' in part) {
-      pendingPause += part.pause;
-      continue;
+    async function appendPause() {
+      if (pendingPause) await buffer.append(Math.round(pendingPause * rate));
+      pendingPause = 0;
     }
-    if (part.sound) {
-      appendPause();
-      const samples = await loadSound(part.sound);
-      const start = length / rate;
-      chunks.push(samples.slice());
-      length += samples.length;
-      cues.push({ start, end: length / rate, text: '[' + part.sound + ']' });
-      continue;
-    }
-    progress('Generating narration · ' + (++spoken) + ' of ' + phrases + ' phrases');
-    const { voice, speed, pitch = 0, emotion, intensity } = part.speakerSettings ?? settings;
-    const profile = delivery(emotion, intensity);
-    const engine = await loadEngine(voice);
-    const audio = await engine.generate(part.text, { voice, speed: phraseSpeed(speed * profile.pace, part) });
-    if (!audio.audio.length) throw new Error('The voice engine returned an empty phrase.');
-    rate = fixedRate || audio.sampling_rate;
-    appendPause();
-    const start = length / rate;
-    const samples = resample(audio.audio, audio.sampling_rate, rate);
-    const voiced = applyExpression(samples, rate, profile, pitch);
-    chunks.push(shapeVolume(voiced, part.swell));
-    length += voiced.length;
-    cues.push({ start, end: length / rate, text: part.speaker ? '[' + part.speaker + ':] ' + part.text : part.text });
-  }
-  appendPause();
 
-  applyGainAndFades(chunks, rate, Math.round(cues[0].start * rate), Math.round(cues.at(-1).end * rate), settings);
-  return { blob: wavBlob(chunks, rate, length), peaks: waveform(chunks, length), duration: length / rate, cues };
+    for (const part of plan) {
+      if ('pause' in part) {
+        pendingPause += part.pause;
+        continue;
+      }
+      let samples, caption;
+      if (part.sound) {
+        samples = await loadSound(part.sound, part.effects);
+        caption = '[' + part.sound + ']';
+      } else {
+        progress('Generating narration · ' + (++spoken) + ' of ' + phrases + ' phrases');
+        const voiceSettings = part.speakerSettings ?? settings;
+        const { voice, speed, pitch = 0, emotion, intensity } = voiceSettings;
+        const profile = delivery(part.emotion ?? emotion, part.intensity ?? intensity);
+        const engine = await loadEngine(voice);
+        const audio = await engine.generate(part.text, { voice, speed: phraseSpeed(speed * profile.pace, part) });
+        if (!audio.audio.length) throw new Error('The voice engine returned an empty phrase.');
+        rate = fixedRate || audio.sampling_rate;
+        const voiced = applyExpression(resample(audio.audio, audio.sampling_rate, rate), rate, profile, pitch);
+        samples = applySpaceEffects(softenSpeechEdges(shapeVolume(voiced, part.swell), rate), rate, markedEffects(voiceSettings, part.effects));
+        caption = (part.speaker ? '[' + part.speaker + ':] ' : '') + (part.caption ?? part.text);
+      }
+      await appendPause();
+      const start = buffer.frames / rate;
+      await buffer.append(samples.length, samples);
+      const cue = { start, end: buffer.frames / rate, text: caption };
+      if (!settings.speakers) cue.breathEnd = Boolean(part.breathEnd);
+      cues.push(cue);
+    }
+    await appendPause();
+    if (longScript) progress('Finishing the continuous WAV…');
+    const first = settings.lineFade?.first ?? Math.round((cues[0]?.start ?? 0) * rate);
+    const last = settings.lineFade?.tail != null ? buffer.frames + settings.lineFade.tail : Math.round((cues.at(-1)?.end ?? 0) * rate);
+    const track = await buffer.finish(rate, (samples, offset) => applyGainAndFades(samples, rate, first, last, settings, offset));
+    return { ...track, rate, cues };
+  } finally {
+    buffer.close();
+  }
 }
 
-function applyGainAndFades(chunks, rate, firstSpeech, lastSpeech, { volume = 100, fadeIn = 0, fadeOut = 0 }) {
+function applyGainAndFades(samples, rate, firstSpeech, lastSpeech, { volume = 100, fadeIn = 0, fadeOut = 0 }, frame = 0) {
   if (volume === 100 && !fadeIn && !fadeOut) return;
   const gain = volume / 100;
-  let frame = 0;
-  for (const chunk of chunks) {
-    for (let i = 0; i < chunk.length; i++, frame++) {
-      const attack = fadeIn ? Math.max(0, frame - firstSpeech) / (fadeIn * rate) : 1;
-      const release = fadeOut ? Math.max(0, lastSpeech - 1 - frame) / (fadeOut * rate) : 1;
-      const sample = chunk[i] * gain * Math.min(1, attack, release);
-      chunk[i] = Math.max(-1, Math.min(1, sample));
-    }
+  for (let i = 0; i < samples.length; i++, frame++) {
+    const attack = fadeIn ? Math.max(0, frame - firstSpeech) / (fadeIn * rate) : 1;
+    const release = fadeOut ? Math.max(0, lastSpeech - 1 - frame) / (fadeOut * rate) : 1;
+    const sample = samples[i] * gain * Math.min(1, attack, release);
+    samples[i] = Math.max(-1, Math.min(1, sample));
   }
 }

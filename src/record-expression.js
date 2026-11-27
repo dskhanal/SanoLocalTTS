@@ -1,3 +1,4 @@
+import { applySpaceEffects, markedEffects } from './space-effects.js';
 import { delivery } from './expression.js';
 import { applyExpression } from './voice-effects.js';
 import { wavBlob, waveform } from './audio.js';
@@ -10,7 +11,7 @@ self.onmessage = async ({ data }) => {
     const pcm = new Int16Array(bytes, 44);
     const samples = Float32Array.from(pcm, value => value / (value < 0 ? 32768 : 32767));
     const profile = delivery(data.emotion, data.intensity);
-    const result = applyExpression(samples, rate, profile);
+    const result = applySpaceEffects(applyExpression(samples, rate, profile), rate, markedEffects(data));
     self.postMessage({
       blob: wavBlob([result], rate, result.length), peaks: waveform([result], result.length)
     });

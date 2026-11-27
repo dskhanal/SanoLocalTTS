@@ -2,7 +2,7 @@ import { env, InferenceSession, Tensor } from 'onnxruntime-web/webgpu';
 import { phonemize } from 'phonemizer';
 import { fitDuration } from './voice-effects.js';
 import { fetchVoiceAsset } from './voice-asset.js';
-import { vctkDirectory } from './voice-models.js';
+import { vctkDirectory, modelCaches } from './voice-models.js';
 import { vctkVoices } from './vctk-voices.js';
 
 // eSpeak supplies pronunciations for numbers and words missing from CMUdict.
@@ -57,7 +57,7 @@ export async function loadVctkEngine(wasmPaths) {
   env.wasm.numThreads = 1;
   env.wasm.wasmPaths = wasmPaths;
   const base = new URL(import.meta.env.BASE_URL + 'models/' + vctkDirectory + '/', self.location.origin);
-  const cache = await globalThis.caches?.open('sano-local-tts-vctk').catch(() => undefined);
+  const cache = await globalThis.caches?.open(modelCaches.vctk).catch(() => undefined);
   const [tokens, dictionary, model] = await Promise.all([
     fetchVoiceAsset(new URL('tokens.json', base), cache).then(r => r.json()),
     fetchVoiceAsset(new URL('cmudict-3.0.0.json', base), cache).then(r => r.json()),

@@ -2,7 +2,7 @@ import { env, InferenceSession, Tensor } from 'onnxruntime-web/webgpu';
 import { fetchVoiceAsset } from './voice-asset.js';
 import { phonemize } from 'phonemizer';
 import { australianVoices } from './australian-voices.js';
-import { piperDirectory } from './voice-models.js';
+import { piperDirectory, modelCaches } from './voice-models.js';
 
 const modelUrl = new URL(import.meta.env.BASE_URL + 'models/' + piperDirectory + '/en_AU-librivox-medium.onnx', self.location.origin).href;
 
@@ -32,7 +32,7 @@ function intTensor(numbers, dims) {
 export async function loadAustralianEngine(wasmPaths) {
   env.wasm.numThreads = 1;
   env.wasm.wasmPaths = wasmPaths;
-  const cache = await globalThis.caches?.open('kokoro-studio-piper').catch(() => undefined);
+  const cache = await globalThis.caches?.open(modelCaches.piper).catch(() => undefined);
   const [config, model] = await Promise.all([
     fetchVoiceAsset(modelUrl + '.json', cache).then(response => response.json()),
     fetchVoiceAsset(modelUrl, cache).then(response => response.arrayBuffer())

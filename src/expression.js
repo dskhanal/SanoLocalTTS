@@ -7,6 +7,9 @@ const presets = {
   Excited:  { pitch: 3,    pace: 1.18, brightness: 3.5,  emphasis: 0.32 }
 };
 
+export const emotionTags = Object.fromEntries(Object.keys(presets).map(name => [name.toLowerCase(), name]));
+emotionTags.happy = 'Cheerful';
+
 export function validExpression(value) {
   return value && typeof value.emotion === 'string' && Object.hasOwn(presets, value.emotion) && Number.isInteger(value.intensity) && value.intensity >= 0 && value.intensity <= 100;
 }
