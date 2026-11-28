@@ -1,3 +1,5 @@
+import { enableInstalledSetup } from './offline-downloads.js';
+
 if (import.meta.env.PROD && window.isSecureContext && window.top === window && 'serviceWorker' in navigator) {
   const button = document.getElementById('install-studio');
   const status = document.getElementById('offline-status');
@@ -21,6 +23,9 @@ if (import.meta.env.PROD && window.isSecureContext && window.top === window && '
 
   navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js')
     .then(() => navigator.serviceWorker.ready)
-    .then(() => { status.textContent = 'The studio is ready to open offline.'; })
+    .then(() => {
+      status.textContent = 'The studio is ready to open offline.';
+      if (matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) enableInstalledSetup();
+    })
     .catch(() => { status.textContent = 'Offline setup is unavailable in this browser session.'; });
 }

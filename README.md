@@ -15,7 +15,7 @@ The four built-in cues use CC0 audio, edited to fit the studio’s cue lengths. 
 
 ## Install and use offline
 
-Open the studio over HTTPS or localhost and choose **Install studio** when available, or use your browser’s install menu. On iPhone or iPad, choose **Share → Add to Home Screen**. Open the installed app online first. **Help** shows when the studio is ready to reopen offline. Expand **Download for offline use**, select voices and/or **Whisper · English captions**, then choose **Download selected**. Choose **Remove selected** to free the space shown on the button. Shared models stay until you remove their last saved voice. For older Australian or international packs without individual selection records, the picker keeps all previously available voices marked as saved. Clearing the browser’s site data removes these downloads.
+Open the studio over HTTPS or localhost and choose **Install studio** when available, or use your browser’s install menu. On iPhone or iPad, choose **Share → Add to Home Screen**. On its first online launch, the installed app downloads Heart, Alloy, Fable and Whisper, reusing files already on the device. **Help** shows when the studio is ready to reopen offline. Expand **Download for offline use**, select voices and/or **Whisper · English captions**, then choose **Download selected**. Choose **Remove selected** to free the space shown on the button. Shared models stay until you remove their last saved voice. For older Australian or international packs without individual selection records, the picker keeps all previously available voices marked as saved. Clearing the browser’s site data removes these downloads.
 
 ## Run locally
 

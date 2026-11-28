@@ -58,6 +58,8 @@ const boxes = [...options.querySelectorAll('input')];
 const catalog = assetsFor(tools.keys());
 const stored = new Set();
 const libraryKey = 'sano-offline-library:' + base.href;
+const starterIds = ['af_heart', 'af_alloy', 'bm_fable', 'whisper'];
+const starterKey = libraryKey + ':starter-v1';
 let saved = new Set();
 let controller, busy = false, available = false;
 
@@ -193,16 +195,24 @@ async function save(asset, signal, onBytes) {
   } }));
 }
 
-download.onclick = async () => {
+async function downloadFiles(ids, starter = false) {
   if (busy) return;
   busy = true;
-  const ids = selectedIds();
   controller = new AbortController();
   const { signal } = controller;
   update();
   try {
     await withLibraryLock(async () => {
       await readLibrary();
+      available = true;
+      if (starter) {
+        if (localStorage.getItem(starterKey)) return;
+        panel.open = true;
+        for (const box of boxes) box.checked = ids.includes(box.value);
+        update();
+        status.textContent = 'Preparing offline voices and captions…';
+        void navigator.storage?.persist?.().catch(() => {});
+      }
       signal.throwIfAborted();
       // Persist intent before I/O so partial downloads can be resumed or removed.
       for (const id of ids) saved.add(id);
@@ -212,7 +222,7 @@ download.onclick = async () => {
       let done = 0, lastPercent = -1;
       function progress(bytes) {
         const percent = Math.floor(100 * (done + bytes) / total);
-        if (percent !== lastPercent) status.textContent = 'Downloading selected files · ' + percent + '%';
+        if (percent !== lastPercent) status.textContent = (starter ? 'Setting up offline voices and captions · ' : 'Downloading selected files · ') + percent + '%';
         lastPercent = percent;
       }
       for (const asset of missing) {
@@ -223,10 +233,18 @@ download.onclick = async () => {
         updateStorageTotal();
         done += asset.bytes;
       }
+      if (starter) {
+        await readLibrary();
+        if (selectionPlan(ids).missing.length) throw new Error('Offline files are incomplete.');
+        localStorage.setItem(starterKey, 'complete');
+      }
     });
-    status.textContent = 'Selected downloads are ready for offline use.';
+    status.textContent = starter ? 'Ready offline · Heart, Alloy, Fable and Whisper.' : 'Selected downloads are ready for offline use.';
   } catch (error) {
-    if (signal.aborted) status.textContent = 'Download cancelled. Completed files are saved.';
+    if (signal.aborted) {
+      if (starter) localStorage.setItem(starterKey, 'cancelled');
+      status.textContent = 'Download cancelled. Completed files are saved.';
+    }
     else if (error.name === 'QuotaExceededError') status.textContent = 'There is not enough browser storage. Free up space and retry.';
     else status.textContent = 'Download interrupted. Check your connection and site storage, then retry. Completed files are saved.';
   } finally {
@@ -234,7 +252,21 @@ download.onclick = async () => {
     busy = false;
     update();
   }
-};
+}
+download.onclick = () => downloadFiles(selectedIds());
+
+export function enableInstalledSetup() {
+  const start = () => {
+    try {
+      if (busy || !navigator.onLine || localStorage.getItem(starterKey)) return;
+      void downloadFiles(starterIds, true);
+    } catch {
+      status.textContent = 'Offline setup needs access to browser storage.';
+    }
+  };
+  start();
+  window.addEventListener('online', start);
+}
 
 remove.onclick = async () => {
   if (busy) return;
@@ -245,6 +277,7 @@ remove.onclick = async () => {
     let freed = 0;
     await withLibraryLock(async () => {
       await readLibrary();
+      if (ids.some(id => starterIds.includes(id))) localStorage.setItem(starterKey, 'customized');
       const { removable } = selectionPlan(ids);
       // Record legacy ownership before deleting anything. On failure the same
       // selection can retry against the files that actually remain.
