@@ -427,3 +427,10 @@ footer a:hover { color: var(--ink) }
 #project-mode[aria-checked="true"] .mode-track::before { transform: translateX(14px) }
 @media (prefers-reduced-motion: no-preference) { .mode-track::before { transition: transform .16s ease } }
 #workspace-dialog p { margin: 12px 0 16px }
+
+#install-studio { font-size: 13px; color: #42651d; text-underline-offset: 3px }
+#install-guide { max-width: min(26rem, 92vw); border: 1px solid var(--line); border-radius: 12px; padding: 20px; color: var(--ink) }
+#install-guide p { margin-top: 12px }
+@media (max-width: 820px) {
+  .top-inner { height: auto; min-height: 57px; padding-block: 10px; flex-wrap: wrap; gap: 8px 14px }
+}
