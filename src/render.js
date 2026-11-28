@@ -34,7 +34,7 @@ export async function renderMatched(loadEngine, settings, progress) {
     const end = Math.min(timeline.length, Math.round(cue.end * rate));
     if (!(start >= previousEnd && end > start)) throw new Error('Invalid timing for caption ' + (index + 1) + '.');
     previousEnd = end;
-    progress(preview ? 'Generating first caption preview…' : 'Matching caption ' + (index + 1) + ' of ' + cues.length + '…');
+    progress(preview ? 'Generating first caption preview…' : 'Matching recording timing…', index, renderCues.length, 'captions');
     const parts = [];
     let speechFrames = 0, soundFrames = 0;
     for (const phrase of groups[index]) {
@@ -92,6 +92,7 @@ export async function renderMatched(loadEngine, settings, progress) {
     lastSpeechFrame = cursor;
     outputCues.push({ ...cue, text: variation?.repeat ? groups[index].map(part => part.caption ?? part.text ?? '[' + part.sound + ']').join(' ') : scriptCaption(cue.text) });
   }
+  progress('Finishing audio…', renderCues.length, renderCues.length, 'captions');
   applyGainAndFades(timeline, rate, Math.round(renderCues[0].start * rate), lastSpeechFrame, settings);
   return { blob: wavBlob([timeline], rate, timeline.length), peaks: waveform([timeline], timeline.length), duration, rate, cues: outputCues, breathRanges };
 }
@@ -101,10 +102,12 @@ export async function renderNarration(loadEngine, plan, settings, progress) {
   const buffer = narrationBuffer(longScript);
   try {
     const cues = [];
-    const phrases = plan.filter(part => part.text).length;
+    const total = plan.filter(part => !('pause' in part)).length;
+    const unit = plan.some(part => part.sound) ? 'segments' : 'phrases';
+    const label = settings.speakers ? 'Generating dialogue…' : 'Generating narration…';
     const fixedRate = settings.speakers || plan.some(part => part.sound) ? 24000 : 0;
     const loadSound = soundLoader(settings.sounds, settings.soundMixes);
-    let rate = fixedRate, spoken = 0, pendingPause = 0;
+    let rate = fixedRate, completed = 0, pendingPause = 0;
 
     async function appendPause() {
       if (pendingPause) await buffer.append(Math.round(pendingPause * rate));
@@ -116,12 +119,12 @@ export async function renderNarration(loadEngine, plan, settings, progress) {
         pendingPause += part.pause;
         continue;
       }
+      progress(label, completed, total, unit);
       let samples, caption;
       if (part.sound) {
         samples = await loadSound(part.sound, part.effects);
         caption = '[' + part.sound + ']';
       } else {
-        progress('Generating narration · ' + (++spoken) + ' of ' + phrases + ' phrases');
         const voiceSettings = part.speakerSettings ?? settings;
         const { voice, speed, pitch = 0, emotion, intensity } = voiceSettings;
         const profile = delivery(part.emotion ?? emotion, part.intensity ?? intensity);
@@ -139,9 +142,10 @@ export async function renderNarration(loadEngine, plan, settings, progress) {
       const cue = { start, end: buffer.frames / rate, text: caption };
       if (!settings.speakers) cue.breathEnd = Boolean(part.breathEnd);
       cues.push(cue);
+      completed++;
     }
     await appendPause();
-    if (longScript) progress('Finishing the continuous WAV…');
+    progress('Finishing the WAV…', completed, total, unit);
     const first = settings.lineFade?.first ?? Math.round((cues[0]?.start ?? 0) * rate);
     const last = settings.lineFade?.tail != null ? buffer.frames + settings.lineFade.tail : Math.round((cues.at(-1)?.end ?? 0) * rate);
     const track = await buffer.finish(rate, (samples, offset) => applyGainAndFades(samples, rate, first, last, settings, offset));

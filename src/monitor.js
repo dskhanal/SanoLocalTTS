@@ -126,6 +126,7 @@ export function setupMonitor(onTime, onError) {
       content.inert = busy;
       content.setAttribute('aria-busy', String(busy));
       byId('loading-label').textContent = label;
+      byId('generation-count').textContent = '';
       byId('monitor-loading').hidden = !busy;
     },
     autoplay() {

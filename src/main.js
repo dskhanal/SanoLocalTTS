@@ -580,12 +580,32 @@ for (const tab of document.querySelectorAll('[data-mode]')) {
   };
 }
 
+const captionToggle = $('monitor-cc');
+const monitorCaptionKey = 'sano-local-tts.monitor-captions';
+try {
+  captionToggle.setAttribute('aria-pressed', String(localStorage.getItem(monitorCaptionKey) === 'true'));
+} catch { /* Keep the default when browser storage is unavailable. */ }
+function showMonitorCaption(index) {
+  const enabled = captionToggle.getAttribute('aria-pressed') === 'true' && cues.length > 0;
+  const display = $('monitor-caption');
+  display.hidden = !enabled;
+  display.textContent = enabled && index >= 0 ? captionText(cues[index], $('caption-locale').value) : '';
+}
+captionToggle.onclick = () => {
+  const enabled = captionToggle.getAttribute('aria-pressed') !== 'true';
+  captionToggle.setAttribute('aria-pressed', String(enabled));
+  try { localStorage.setItem(monitorCaptionKey, String(enabled)); }
+  catch { /* The toggle still works for this session. */ }
+  showMonitorCaption(activeCue);
+};
+
 function highlightCue(time) {
   const next = cues.findIndex(cue => time >= cue.start && time < cue.end);
   if (next === activeCue) return;
   $('cues').children[activeCue]?.classList.remove('current');
   $('cues').children[next]?.classList.add('current');
   activeCue = next;
+  showMonitorCaption(next);
 }
 $('caption-edit-audio').onclick = () => {
   document.querySelector('[data-mode="record"]').click();
@@ -595,6 +615,8 @@ $('caption-edit-audio').onclick = () => {
 function renderCaptions() {
   $('caption-edit-audio').hidden = source !== 'record';
   activeCue = -1;
+  captionToggle.disabled = !cues.length;
+  showMonitorCaption(-1);
   $('match-timing').hidden = source !== 'record' || !cues.length;
   if (!cues.length) {
     $('caption-results').hidden = true;
@@ -624,6 +646,7 @@ function renderCaptions() {
         cue.edits ??= {};
         cue.edits[language] = edit.value;
       }
+      if (activeCue === index) showMonitorCaption(index);
     };
     row.append(time, edit);
     return row;
@@ -747,7 +770,14 @@ function generate(preview, previewSpeaker, line, adjustBreaths = false) {
     status(adjustBreaths ? 'Updating breath softening…' : line?.operation === 'remove' ? 'Removing line from the audio…' : line && !preview && cachedTake ? 'Applying the previewed line…' : 'Starting the local voice engine…');
     worker ??= new Worker(new URL('./synthesis.js', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }) => {
-      if (data.type === 'progress') return status(data.message);
+      if (data.type === 'progress') {
+        $('loading-label').textContent = data.message;
+        if (data.total > 0) {
+          const remaining = Math.ceil(100 * (data.total - data.completed) / data.total);
+          $('generation-count').textContent = data.completed + ' of ' + data.total + ' ' + data.unit + ' complete · ' + remaining + '% remaining';
+        }
+        return status([data.message, $('generation-count').textContent].filter(Boolean).join(' '));
+      }
       if (data.type === 'error') {
         resetWorker();
         return status('Generation failed. ' + data.message, true);

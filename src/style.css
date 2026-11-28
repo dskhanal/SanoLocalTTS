@@ -436,3 +436,9 @@ footer a:hover { color: var(--ink) }
 @media (max-width: 820px) {
   .top-inner { height: auto; min-height: 57px; padding-block: 10px; flex-wrap: wrap; gap: 8px 14px }
 }
+
+#monitor-cc { padding: 4px; color: #d7decf }
+#monitor-cc:disabled { opacity: .5 }
+#monitor-cc[aria-pressed="true"] { color: var(--lime) }
+#monitor-caption { min-height: 2.6em; padding: .5em 1em; text-align: center; color: white; white-space: pre-line; overflow-wrap: anywhere }
+#generation-count { display: block; font-weight: 400 }

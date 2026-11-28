@@ -16,8 +16,8 @@ let kokoroEngine;
 let australianEngine;
 let vctkEngine;
 let lastProgress = '';
-function progress(message) {
-  if (message !== lastProgress) self.postMessage({ type: 'progress', message });
+function progress(message, completed, total, unit) {
+  if (message !== lastProgress || total) self.postMessage({ type: 'progress', message, completed, total, unit });
   lastProgress = message;
 }
 

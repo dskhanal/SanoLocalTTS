@@ -93,6 +93,7 @@
         <div class="monitor-head"><h2><i data-icon="wave"></i>Audio monitor</h2><span class="monitor-state"><i class="dot"></i><span id="monitor-state">Standby</span></span></div>
         <div class="scope" id="scope"><canvas id="wave" aria-hidden="true"></canvas><input id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="Seek audio" disabled></div>
         <div class="ruler" aria-hidden="true" id="ruler"></div>
+        <div id="monitor-caption" hidden></div>
         <div class="transport">
           <div class="playback-controls" role="group" aria-label="Audio playback">
             <button class="play" id="play" aria-label="Play audio" title="Play audio" disabled><i data-icon="play"></i></button>
@@ -102,12 +103,13 @@
           </div>
           <span class="time"><span id="elapsed">00:00</span><span class="muted"> / </span><span class="muted" id="duration">00:00</span></span>
           <span id="track-name">No audio loaded</span>
+          <button type="button" id="monitor-cc" aria-label="Closed captions" title="Closed captions" aria-pressed="false" aria-controls="monitor-caption" disabled><i data-icon="cc"></i></button>
           <button id="mute" class="mute" aria-label="Mute audio" aria-pressed="false" disabled><i data-icon="volume"></i></button>
           <a id="download" class="export" aria-disabled="true" aria-haspopup="dialog"><i data-icon="download"></i>Export audio</a>
         </div>
         <audio id="player" preload="metadata"></audio>
       </div>
-      <div id="monitor-loading" role="status" hidden><span class="loading-ring" aria-hidden="true"></span><span id="loading-label"></span></div>
+      <div id="monitor-loading" role="status" hidden><span class="loading-ring" aria-hidden="true"></span><div><span id="loading-label"></span><small id="generation-count"></small></div></div>
     </section>
 
     <dialog id="audio-export" aria-labelledby="audio-export-title">
