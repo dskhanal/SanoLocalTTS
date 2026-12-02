@@ -442,3 +442,16 @@ footer a:hover { color: var(--ink) }
 #monitor-cc[aria-pressed="true"] { color: var(--lime) }
 #monitor-caption { min-height: 2.6em; padding: .5em 1em; text-align: center; color: white; white-space: pre-line; overflow-wrap: anywhere }
 #generation-count { display: block; font-weight: 400 }
+
+.chapter-art { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: #fafbf8; padding: 0 10px }
+.chapter-art summary { display: flex; align-items: center; gap: 6px; padding: 9px 0; cursor: pointer; font-size: 13px; font-weight: 650; list-style: none }
+.chapter-art summary::-webkit-details-marker { display: none }
+.chapter-art summary small { margin-left: auto; font-size: 11px; color: var(--muted); font-weight: 400 }
+.chapter-art summary::after { content: ''; width: 6px; height: 6px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); margin: 0 2px 3px 3px }
+.chapter-art[open] summary::after { transform: rotate(225deg); margin-bottom: -3px }
+.chapter-art .chapter-upload { width: 100%; min-height: 35px; padding: 6px; margin-bottom: 10px; background: white; font-size: 13px }
+.chapter-upload svg { width: 15px; height: 15px }
+#chapter-image-current { display: grid; gap: 8px; padding-bottom: 10px }
+#chapter-thumbnail { width: 100%; height: 8rem; object-fit: contain; background: #eef1ea; border-radius: 5px }
+#chapter-image-alt { width: 100%; min-width: 0 }
+#remove-chapter-image { justify-self: start }

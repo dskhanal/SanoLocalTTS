@@ -296,6 +296,7 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     $('project-tools').hidden = $('project-sidebar').hidden = !expanded;
     $('project-name').value = project.name;
     $('page-name').value = current().title;
+    drawChapterImage();
     drawPages();
     updateLocks();
     scheduleSave();
@@ -430,24 +431,46 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     else image.removeAttribute('src');
   }
   $('remove-cover').onclick = () => { delete project.coverImage; drawCoverImage(); scheduleSave(); };
-  $('cover-file').onchange = event => {
-    const file = event.target.files[0];
-    event.target.value = '';
-    if (!file) return;
-    run('Preparing cover image…', async () => {
-      const image = await createImageBitmap(file);
-      try {
-        const factor = Math.min(1, 1600 / Math.max(image.width, image.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(image.width * factor));
-        canvas.height = Math.max(1, Math.round(image.height * factor));
-        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-        project.coverImage = canvas.toDataURL('image/webp', .85);
-        drawCoverImage();
-        scheduleSave();
-      } finally { image.close(); }
-    });
+  $('choose-chapter-image').onclick = () => $('chapter-image-file').click();
+  function drawChapterImage() {
+    const page = current();
+    $('chapter-image-current').hidden = !page.chapterImage;
+    $('chapter-upload-label').textContent = page.chapterImage ? 'Replace image' : 'Add image';
+    if (page.chapterImage) $('chapter-thumbnail').src = page.chapterImage;
+    else $('chapter-thumbnail').removeAttribute('src');
+    $('chapter-image-alt').value = page.chapterImageAlt || '';
+  }
+  $('remove-chapter-image').onclick = () => {
+    delete current().chapterImage;
+    delete current().chapterImageAlt;
+    drawChapterImage();
+    scheduleSave();
   };
+  $('chapter-image-alt').oninput = event => {
+    current().chapterImageAlt = event.target.value;
+    scheduleSave();
+  };
+  function imageUpload(input, apply) {
+    $(input).onchange = event => {
+      const file = event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+      run('Preparing image…', async () => {
+        const image = await createImageBitmap(file);
+        try {
+          const factor = Math.min(1, 1600 / Math.max(image.width, image.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(image.width * factor));
+          canvas.height = Math.max(1, Math.round(image.height * factor));
+          canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+          apply(canvas.toDataURL('image/webp', .85));
+          scheduleSave();
+        } finally { image.close(); }
+      });
+    };
+  }
+  imageUpload('cover-file', image => { project.coverImage = image; drawCoverImage(); });
+  imageUpload('chapter-image-file', image => { current().chapterImage = image; drawChapterImage(); });
   $('chapter-gap').oninput = () => {
     if ($('chapter-gap').validity.valid) project.chapterGap = $('chapter-gap').valueAsNumber;
   };
@@ -611,7 +634,7 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
           saved.pages.length !== sample.pages.length) return;
       const matches = saved.pages.every((page, i) => {
         const stock = sample.pages[i];
-        return page.title === stock.title && page.script === stock.script &&
+        return (!page.chapterImage || page.chapterImage === stock.chapterImage && page.chapterImageAlt === stock.chapterImageAlt) && page.title === stock.title && page.script === stock.script &&
           JSON.stringify(page.conversation) === JSON.stringify(stock.conversation) &&
           JSON.stringify(page.settings) === JSON.stringify(stock.settings) &&
           !page.record && !page.matched && !Object.keys(page.sounds || {}).length &&

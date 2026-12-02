@@ -81,6 +81,13 @@
         <p id="page-no-results" role="status" hidden>No matching pages.</p>
       </nav>
       <div class="project-bar"><label>Page name<input id="page-name" maxlength="100"></label>
+        <details class="chapter-art"><summary><span>Chapter image</span><small>Optional</small></summary>
+          <button type="button" class="secondary chapter-upload" id="choose-chapter-image"><i data-icon="upload"></i><span id="chapter-upload-label">Add image</span></button>
+          <input hidden type="file" id="chapter-image-file" accept="image/png,image/jpeg,image/webp" aria-label="Upload chapter image">
+          <div id="chapter-image-current" hidden><img id="chapter-thumbnail" alt="Current chapter image">
+            <label>Image description<input id="chapter-image-alt" maxlength="500"></label>
+            <button type="button" class="subtle" id="remove-chapter-image">Remove image</button></div>
+        </details>
         <div class="actions"><button id="add-page" class="secondary">Add page</button><button id="move-before" class="subtle">Move earlier</button><button id="move-after" class="subtle">Move later</button><button id="remove-page" class="subtle">Remove page</button></div>
       </div>
     </fieldset>

@@ -79,7 +79,7 @@ export async function joinChapters(project) {
     const time = seconds => (offset + Math.min(length, Math.round(seconds * outputRate))) / outputRate;
     const text = chapter.source === 'dialogue' ? chapter.page.conversation.script :
       chapter.source === 'record' || chapter.source === 'matched' ? chapter.cues.map(cue => captionText(cue, chapter.language)).join('\n') : chapter.page.script;
-    timeline.push({ title: chapter.page.title, start: offset / outputRate, end: (offset + length) / outputRate, text });
+    timeline.push({ title: chapter.page.title, image: chapter.page.chapterImage, imageAlt: chapter.page.chapterImageAlt, start: offset / outputRate, end: (offset + length) / outputRate, text });
     for (const cue of chapter.cues) {
       if (soundOnly(cue, chapter.language)) continue;
       cues.push({ start: time(cue.start), end: time(cue.end), text: captionText(cue, chapter.language) });

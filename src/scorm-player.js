@@ -591,6 +591,11 @@
       el('position').textContent = 'Chapter ' + (i + 1) + ' of ' + count;
       const chapter = lesson.chapters[i];
       el('heading').textContent = chapter.title;
+      const art = el('chapter-image');
+      art.hidden = !chapter.image;
+      art.alt = chapter.imageAlt || '';
+      if (chapter.image) art.src = chapter.image;
+      else art.removeAttribute('src');
       if (advancing) startChapterAudio();
       el('script').replaceChildren(...chapter.text.split(/\n+/).filter(Boolean).map(text => {
         const p = document.createElement('p');

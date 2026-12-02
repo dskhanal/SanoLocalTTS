@@ -249,7 +249,8 @@ export async function openProject(file, validateSettings) {
       check(record ? original && record.rate === 48000 && original.rate === 48000 && (editSource ?? record).duration === original.duration : !original, 'Invalid original recording.');
       const script = data.version === 1 ? withDefaultPauses(p.script) : p.script;
       check(p.chapterTrack === undefined || p.chapterTrack === 'skip' || Object.hasOwn(chapterTracks, p.chapterTrack), 'Invalid chapter audio selection.');
-      return { title: p.title, chapterOrder: Number.isSafeInteger(p.chapterOrder) ? p.chapterOrder : undefined, chapterTrack: p.chapterTrack, script, sounds, soundMixes, settings: p.settings, mode: p.mode, source: p.source, voice, record, matched, matchVoice, matchSettings: p.matchSettings ?? null, dialogue, conversation: conversation ?? { theme: defaultDialogueTheme, script: blankScript, speakers: {} },
+      check(p.chapterImage == null || p.chapterImage === '' || (typeof p.chapterImage === 'string' && /^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/]+=*$/i.test(p.chapterImage)), 'Invalid chapter image.');
+      return { title: p.title, chapterImage: p.chapterImage || undefined, chapterImageAlt: typeof p.chapterImageAlt === 'string' ? p.chapterImageAlt : '', chapterOrder: Number.isSafeInteger(p.chapterOrder) ? p.chapterOrder : undefined, chapterTrack: p.chapterTrack, script, sounds, soundMixes, settings: p.settings, mode: p.mode, source: p.source, voice, record, matched, matchVoice, matchSettings: p.matchSettings ?? null, dialogue, conversation: conversation ?? { theme: defaultDialogueTheme, script: blankScript, speakers: {} },
         recorder: { editSource, expression: p.recorder.expression, appliedStyle: p.recorder.appliedStyle, appliedEffects: p.recorder.appliedEffects, original } };
     } catch (error) { throw new Error('Page ' + (index + 1) + ' — ' + error.message); }
   });
