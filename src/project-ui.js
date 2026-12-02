@@ -440,12 +440,12 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     else $('chapter-thumbnail').removeAttribute('src');
     $('chapter-image-alt').value = page.chapterImageAlt || '';
   }
-  $('remove-chapter-image').onclick = () => {
+  function clearChapterImage() {
     delete current().chapterImage;
     delete current().chapterImageAlt;
     drawChapterImage();
-    scheduleSave();
-  };
+  }
+  $('remove-chapter-image').onclick = () => { clearChapterImage(); scheduleSave(); };
   $('chapter-image-alt').oninput = event => {
     current().chapterImageAlt = event.target.value;
     scheduleSave();
@@ -880,5 +880,5 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveDraft(); });
   window.addEventListener('pagehide', saveDraft);
   drawPages();
-  return { scheduleSave, setBusy(value) { if (studioBusy && !value) scheduleSave(); studioBusy = value; updateLocks(); } };
+  return { clearChapterImage, scheduleSave, setBusy(value) { if (studioBusy && !value) scheduleSave(); studioBusy = value; updateLocks(); } };
 }

@@ -35,6 +35,11 @@
           <button id="save-project-only" class="secondary">Save</button><button id="save-project" class="secondary">Save and Close</button><button aria-controls="downloads-page" id="download-package" class="secondary"><i data-icon="download"></i>Download / Publish</button></div>
       </div>
     </fieldset>
+    <dialog id="reset-dialog" aria-labelledby="reset-title" aria-describedby="reset-description">
+      <form method="dialog"><h2 id="reset-title"></h2><p id="reset-description"></p>
+        <div class="actions"><button class="secondary" value="cancel" autofocus>Cancel</button><button class="primary" value="reset">Reset</button></div>
+      </form>
+    </dialog>
     <dialog id="workspace-dialog" aria-labelledby="workspace-heading">
       <form method="dialog">
         <div class="project-dialog-heading"><h2 id="workspace-heading">Copy your standalone work into a new project?</h2><button type="submit" class="secondary" value="cancel" aria-label="Stay in standalone mode">×</button></div>
@@ -139,7 +144,7 @@
     </nav>
 
     <section id="voice-panel" class="columns">
-      <div class="card script-card"><div class="card-head"><h2><i data-icon="text"></i>Script</h2><button class="text-action" id="sample"><i data-icon="spark"></i>Use sample</button></div>
+      <div class="card script-card"><div class="card-head"><h2><i data-icon="text"></i>Script</h2><button class="text-action" id="sample"><i data-icon="spark"></i>Use sample</button><button type="button" class="text-action component-reset" data-reset="script">Reset</button></div>
         <div class="script-box"><textarea id="text" aria-label="Narration script" aria-describedby="script-pause-hint narration-stats" placeholder="Write or paste your narration here…"></textarea>
           <div class="script-meta" id="narration-stats">
             <span title="Estimated duration"><i data-icon="clock"></i><span id="estimate">~0 sec</span></span>
@@ -160,7 +165,7 @@
         <div id="voice-sounds">
           <details id="sound-library" class="audio-settings">
             <summary>Music and sound effects</summary>
-            <fieldset id="sound-controls">
+            <fieldset id="sound-controls"><button type="button" class="text-action component-reset sound-reset" data-reset="sounds">Reset</button>
               <div class="actions"><label>Sound cue <select id="sound-choice"></select></label>
                 <button type="button" class="secondary" id="insert-sound">Insert cue</button>
                 <button type="button" class="secondary" id="remove-sound" hidden>Remove cue</button></div>
@@ -182,7 +187,7 @@
           </details>
         </div>
       </div>
-      <div class="card settings"><div class="card-head"><h2><i data-icon="sliders"></i>Voice settings</h2></div>
+      <div class="card settings"><div class="card-head"><h2><i data-icon="sliders"></i>Voice settings</h2><button type="button" class="text-action component-reset" data-reset="voice">Reset</button></div>
         <label for="voice">Voice</label><div class="voice-field"><span class="voice-icon"><i data-icon="wave"></i></span><select id="voice"></select></div>
         <div id="narration-delivery">
           <details class="audio-settings">
@@ -231,7 +236,7 @@
       </div>
     </section>
     <section id="dialogue-panel" class="card" hidden aria-labelledby="dialogue-heading">
-      <div class="card-head"><h2 id="dialogue-heading"><i data-icon="dialogue"></i>Dialogue</h2></div>
+      <div class="card-head"><h2 id="dialogue-heading"><i data-icon="dialogue"></i>Dialogue</h2><button type="button" class="text-action component-reset" data-reset="dialogue">Reset</button></div>
       <fieldset id="dialogue-editor">
         <div class="dialogue-toolbar">
           <label for="dialogue-theme">Dialogue theme<select id="dialogue-theme"></select></label>
@@ -277,7 +282,7 @@
       <button class="primary" id="generate-dialogue">Generate dialogue</button>
     </section>
     <section id="record-panel" class="card tool-card" hidden>
-      <div class="card-head"><h2><i data-icon="mic"></i>Audio recorder</h2><span class="caption-language">Whisper · English</span></div>
+      <div class="card-head"><h2><i data-icon="mic"></i>Audio recorder</h2><span class="caption-language">Whisper · English</span><button type="button" class="text-action component-reset" data-reset="record">Reset</button></div>
       <p>Record with your microphone or open a saved audio file. Whisper creates timed captions on this device.</p>
       <div id="prompt-workspace">
       <details id="teleprompter" class="audio-settings" open hidden><summary>Teleprompter</summary>
@@ -326,11 +331,11 @@
       <p id="record-status" role="status" aria-live="polite">Microphone off.</p>
     </section>
     <section id="captions-panel" class="card tool-card" hidden>
-      <div class="card-head"><h2><i data-icon="cc"></i>Captions</h2><label class="caption-locale">Caption language <select id="caption-locale"><option value="original">Original spelling</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option></select></label></div>
+      <div class="card-head"><h2><i data-icon="cc"></i>Captions</h2><label class="caption-locale">Caption language <select id="caption-locale"><option value="original">Original spelling</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option></select></label><button type="button" class="text-action component-reset" data-reset="captions">Reset</button></div>
       <p id="caption-hint">Generate a voiceover or record audio to create captions.</p>
       <div id="caption-results" hidden><div class="caption-toolbar"><h3>Transcript</h3><div class="actions"><button type="button" id="caption-edit-audio" class="preview-link" aria-controls="record-cuts" hidden>Edit audio</button><select id="format" aria-label="Caption export format"><option>SRT</option><option>VTT</option></select><button class="secondary" id="export-captions"><i data-icon="download"></i>Export captions</button></div></div><div id="cues"></div></div>
       <section id="match-timing" aria-labelledby="match-heading" hidden>
-        <h3 id="match-heading">Match recording timing</h3>
+        <div class="reset-heading"><h3 id="match-heading">Match recording timing</h3><button type="button" class="text-action component-reset" data-reset="match">Reset</button></div>
         <p>Each caption will be spoken in its original time slot.</p>
         <fieldset id="match-controls" class="settings">
           <label>Replacement voice<select id="match-voice"></select></label>

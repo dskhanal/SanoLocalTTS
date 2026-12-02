@@ -319,11 +319,11 @@ footer a:hover { color: var(--ink) }
 .prompt-controls input[type=range] { width: 9rem }
 .prompt-controls output { font: 12px var(--mono) }
 
-#workspace-dialog, #open-dialog, #pptx-dialog { width: min(25rem, 94vw); padding: 22px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink) }
+#reset-dialog, #workspace-dialog, #open-dialog, #pptx-dialog { width: min(25rem, 94vw); padding: 22px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink) }
 .project-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem }
 .project-dialog-heading h2 { margin: 0 }
 .project-dialog-heading button { padding: 0; width: 40px; height: 40px; font-size: 1.4rem; line-height: 1 }
-#workspace-dialog::backdrop, #open-dialog::backdrop, #pptx-dialog::backdrop { background: #18221c66 }
+#reset-dialog::backdrop, #workspace-dialog::backdrop, #open-dialog::backdrop, #pptx-dialog::backdrop { background: #18221c66 }
 #pptx-form, #pptx-form label { display: grid; gap: 6px }
 #pptx-form { gap: 14px }
 #pptx-form label { font-size: 13px; font-weight: 600 }
@@ -426,7 +426,7 @@ footer a:hover { color: var(--ink) }
 #project-mode[aria-checked="true"] .mode-track { background: #52763b }
 #project-mode[aria-checked="true"] .mode-track::before { transform: translateX(14px) }
 @media (prefers-reduced-motion: no-preference) { .mode-track::before { transition: transform .16s ease } }
-#workspace-dialog p { margin: 12px 0 16px }
+#reset-dialog p, #workspace-dialog p { margin: 12px 0 16px }
 
 #install-studio { margin-left: 0; color: inherit; text-decoration: none }
 #install-studio svg { width: 1em; height: 1em }
@@ -455,3 +455,8 @@ footer a:hover { color: var(--ink) }
 #chapter-thumbnail { width: 100%; height: 8rem; object-fit: contain; background: #eef1ea; border-radius: 5px }
 #chapter-image-alt { width: 100%; min-width: 0 }
 #remove-chapter-image { justify-self: start }
+
+.card-head > h2:first-child { margin-right: auto }
+.reset-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px }
+.component-reset { flex: none }
+.sound-reset { display: flex; margin-left: auto }

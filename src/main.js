@@ -201,6 +201,7 @@ function displayTrack() {
 }
 
 function updateModeLocks() {
+  for (const button of document.querySelectorAll('[data-reset]')) button.disabled = busy || recorderBusy || soundBusy || captureLocked;
   $('caption-edit-audio').disabled = busy || recorderBusy || soundBusy;
   for (const tab of document.querySelectorAll('[data-mode]')) {
     const mode = tab.dataset.mode;
@@ -1008,6 +1009,93 @@ function validPageSettings(settings, savedRecorder, matchSettings) {
   const [name, amount] = String(savedRecorder.appliedStyle).split('-');
   if (savedRecorder.appliedStyle !== 'Neutral' && !(emotionNames.includes(name) && Number(amount) > 0 && Number(amount) <= 100 && savedRecorder.appliedStyle === name + '-' + Number(amount))) return false;
   return (settings.captionLocale === undefined || validControl('caption-locale', settings.captionLocale)) && validControl('pause-duration', settings['pause-duration']) && validControl('format', settings.format);
+}
+
+const factoryVoice = readVoiceSettings();
+const emptyRecorder = recorder.snapshot();
+const resetDialog = $('reset-dialog');
+const sharedResetTitle = 'Reset shared script and audio?';
+const sharedResetDescription = 'Clear shared script across Speech, Dialogue, Recorder and their audio including any captions, chapter image and its alt text.';
+const resets = {
+  script: ['Script', sharedResetDescription, resetPageContent],
+  dialogue: ['Dialogue', sharedResetDescription, resetPageContent],
+  record: ['Audio recorder', sharedResetDescription, resetPageContent],
+  voice: ['Voice settings', 'Restore the default narration voice, delivery and effects for this page and for new pages.', () => {
+    applyVoiceSettings(factoryVoice);
+    rememberVoiceSettings();
+    clearPreview();
+  }],
+  captions: ['Captions', 'Clear the timed captions for the audio currently shown in the monitor. The audio stays available.', () => {
+    const track = tracks[source];
+    if (track) {
+      track.cues = [];
+      if (source === 'record') {
+        track.captionsChecked = false;
+        const saved = recorder.snapshot();
+        recorder.restore(track, saved);
+      }
+    }
+    displayTrack();
+  }],
+  match: ['Match recording timing', 'Remove the replacement voiceover and restore the replacement voice settings for this page.', resetMatch],
+  sounds: ['Music and sound effects', 'Remove uploaded clips and their custom cue markers, and restore the default clip settings on this page.', () => {
+    sounds.stop();
+    for (const name of Object.keys(sounds.snapshot())) {
+      if (!Object.hasOwn(soundSamples, name)) removePageCueMarkers(name);
+    }
+    sounds.restore({}, {});
+    updateEstimates();
+    clearPreview();
+  }]
+};
+function resetPageContent() {
+  pageRevision++;
+  recorder.stopSample();
+  tracks.voice = null;
+  tracks.dialogue = null;
+  tracks.record = null;
+  recorder.restore(null, emptyRecorder);
+  stopEstimate();
+  showMatched(null);
+  $('match-estimate-note').textContent = '';
+  $('match-status').textContent = '';
+  projectUI.clearChapterImage();
+  setEditorScript(blankScript);
+  dialogue.restore({ ...dialogue.snapshot(), script: blankScript, speakers: {} });
+  $('prompt-script').value = blankScript;
+  rememberScripts();
+  updateEstimates();
+  previewTake = undefined;
+  clearPreview();
+  displayTrack();
+}
+function resetMatch() {
+  stopEstimate();
+  showMatched(null);
+  matchSettingsState = 'new';
+  matchControls.restore({ ...initialMatchSettings, voice: $('voice').value });
+  matchBreath.value = '0';
+  $('match-estimate-note').textContent = '';
+  $('match-status').textContent = '';
+  clearPreview();
+}
+for (const button of document.querySelectorAll('[data-reset]')) {
+  const [name, description, reset] = resets[button.dataset.reset];
+  button.setAttribute('aria-label', 'Reset ' + name);
+  button.onclick = () => {
+    $('reset-title').textContent = reset === resetPageContent
+      ? sharedResetTitle
+      : 'Reset ' + name + '?';
+    $('reset-description').textContent = description;
+    resetDialog.returnValue = 'cancel';
+    resetDialog.onclose = () => {
+      if (resetDialog.returnValue !== 'reset') return;
+      reset();
+      projectUI?.scheduleSave();
+      status(reset === resetPageContent ? 'Page content reset.' : name + ' reset.');
+    };
+    resetDialog.showModal();
+  };
 }
 
 try {
