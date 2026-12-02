@@ -1,7 +1,8 @@
+import { scriptStart } from './title-timing.js';
 import { clock } from './audio.js';
 import { icon } from './icons.js';
 
-export function setupMonitor(onTime, onError) {
+export function setupMonitor(onTime, onError, getTitle) {
   const byId = id => document.getElementById(id);
   const player = byId('player');
   const content = byId('monitor-content');
@@ -78,6 +79,7 @@ export function setupMonitor(onTime, onError) {
   }
 
   function update() {
+    byId('skip-title').hidden = !(track && player.currentTime < scriptStart(track, getTitle()));
     rewind.disabled = !track || player.currentTime <= 0;
     forward.disabled = !track || player.currentTime >= track.duration;
     byId('elapsed').textContent = clock(player.currentTime);
@@ -110,6 +112,7 @@ export function setupMonitor(onTime, onError) {
     update();
   }
   seek.oninput = () => seekTo(Number(seek.value));
+  byId('skip-title').onclick = () => seekTo(scriptStart(track, getTitle()));
   rewind.onclick = () => seekTo(player.currentTime - 5);
   forward.onclick = () => seekTo(player.currentTime + 5);
   byId('mute').onclick = () => {

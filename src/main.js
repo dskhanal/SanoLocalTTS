@@ -98,7 +98,7 @@ for (const event of ['play', 'pause', 'ended', 'emptied']) previewPlayer.addEven
 for (const event of ['durationchange', 'timeupdate', 'emptied']) previewPlayer.addEventListener(event, updatePreviewPosition);
 previewPlayer.onplay = () => { $('player').pause(); matchedPlayer.pause(); };
 $('player').addEventListener('play', () => previewPlayer.pause());
-const monitor = setupMonitor(highlightCue, message => status(message, true));
+const monitor = setupMonitor(highlightCue, message => status(message, true), () => $('speak-page-title').checked ? $('page-name').value : '');
 
 const tracks = { voice: null, dialogue: null, record: null };
 let source = 'voice';
@@ -847,6 +847,7 @@ function generate(preview, previewSpeaker, line, adjustBreaths = false) {
     else if (matching) worker.postMessage({ sounds: sounds.snapshot(), soundMixes: sounds.mixSettings(), ...renderSettings(matchControls.settings()), duration: tracks.record.duration, cues: timedCues, preview, breathDb });
     else worker.postMessage({
       sounds: uploads, soundMixes, ...settings, speakers, breathDb, text, preview, previewSpeaker, lineFade,
+      pageTitle: !preview && !line && $('project-mode').getAttribute('aria-checked') === 'true' && $('speak-page-title').checked ? $('page-name').value.trim() : '',
       replacement: line && !preview ? { track, index: line.index, operation: line.operation, take: line.operation === 'remove' ? null : cachedTake } : null
     });
   } catch (error) {
@@ -926,7 +927,7 @@ function rememberVoiceSettings() {
 function snapshotPage(syncScript = true) {
   if (syncScript) shareScript();
   return {
-    sounds: sounds.snapshot(), soundMixes: sounds.mixSettings(), script: $('text').value, settings: { ...readVoiceSettings(), 'pause-duration': $('pause-duration').value, format: $('format').value, captionLocale: $('caption-locale').value },
+    sounds: sounds.snapshot(), soundMixes: sounds.mixSettings(), script: $('text').value, settings: { ...readVoiceSettings(), speakPageTitle: $('speak-page-title').checked, 'pause-duration': $('pause-duration').value, format: $('format').value, captionLocale: $('caption-locale').value },
     source, mode: document.querySelector('[data-mode][aria-pressed=true]').dataset.mode,
     conversation: dialogue.snapshot(), dialogue: tracks.dialogue, voice: tracks.voice, record: tracks.record, recorder: recorder.snapshot(),
     matched: matchedTrack, matchVoice: $('match-voice').value, matchSettings: matchSettingsState === 'new' ? null : { ...matchControls.settings(), breathDb: Number(matchBreath.value) }
@@ -962,6 +963,7 @@ function restorePage(page) {
   const shared = narration === blankScript || !narration.trim() ? conversation : narration;
   const sameImportedText = conversation.replace(/^\[Narrator:\] /gm, '') === narration;
   setEditorScript(shared);
+  $('speak-page-title').checked = page.settings.speakPageTitle === true;
   $('pause-duration').value = page.settings['pause-duration'];
   $('format').value = page.settings.format;
   $('caption-locale').value = page.settings.captionLocale ?? 'original';

@@ -73,12 +73,20 @@ self.onmessage = async ({ data }) => {
       return;
     }
     const plan = data.speakers ? dialoguePlan(data.text, data.speakers, data.variation, data.previewSpeaker, data.replacement?.operation === 'insert') : narrationPlan(data.text, data.preview, data.variation);
-    let result = await renderNarration(loadEngine, plan, data, progress);
+    // Keep an existing opening pause as the gap after the title.
+    const titleGap = data.pageTitle && !('pause' in plan[0]) ? 1 : 0;
+    const fullPlan = data.pageTitle
+      ? [{ text: data.pageTitle, breathEnd: true }, ...(titleGap ? [{ pause: titleGap }] : []), ...plan]
+      : plan;
+    let result = await renderNarration(loadEngine, fullPlan, data, progress);
+    if (data.pageTitle && result.cues[1]) result.scriptStart = result.cues[1].start;
     if (data.replacement) {
       const { track, index, operation } = data.replacement;
       result = await spliceDialogueLine(track, index, data.text, result, operation);
     } else if (data.speakers) {
-      result.lines = dialogueLines(data.text, plan, result.cues, result.duration);
+      const prefixFrames = data.pageTitle ? Math.round((result.cues[0].end + titleGap) * result.rate) : 0;
+      if (prefixFrames) result.prefixFrames = prefixFrames;
+      result.lines = dialogueLines(data.text, plan, result.cues, result.duration, false, prefixFrames);
     }
     result = await setSpeechBreaths(result, data.breathDb ?? 0);
     self.postMessage({ type: 'ready', ...result });

@@ -36,7 +36,7 @@ export async function projectFile(project) {
     if (!track) return null;
     const original = track.dryBlob ?? track.blob;
     if (!blobs.has(original)) blobs.set(original, blobs.size);
-    return { asset: blobs.get(original), breathDb: track.breathDb || undefined, breathRanges: track.breathRanges, name: track.name, cues: track.cues ?? [], lines: track.lines ?? undefined };
+    return { asset: blobs.get(original), breathDb: track.breathDb || undefined, breathRanges: track.breathRanges, name: track.name, cues: track.cues ?? [], scriptStart: track.scriptStart, prefixFrames: track.prefixFrames, lines: track.lines ?? undefined };
   }
   function recordRef(track) {
     return track ? { ...trackRef(track), wordCuts: track.wordCuts, captionsChecked: track.captionsChecked, soundScan: track.soundScan } : null;
@@ -120,7 +120,7 @@ export async function openProject(file, validateSettings) {
       check(cue.breathEnd === undefined || typeof cue.breathEnd === 'boolean', 'Invalid narration sentence boundary.');
       return { start: cue.start, end: cue.end, text: cue.text, edits: cue.edits, breathEnd: cue.breathEnd };
     });
-    return { ...audio, name: ref.name, cues };
+    return { ...audio, name: ref.name, cues, scriptStart: Number.isFinite(ref.scriptStart) && ref.scriptStart > 0 && ref.scriptStart < audio.duration ? ref.scriptStart : undefined };
   }
   function restoreRecord(ref) {
     const record = restoreTrack(ref);
@@ -194,10 +194,13 @@ export async function openProject(file, validateSettings) {
       const dialogue = data.version >= 3 ? restoreTrack(p.dialogue) : null;
       if (dialogue && p.dialogue.lines !== undefined) {
         const lines = p.dialogue.lines;
-        check(dialogue.rate === 24000 && Array.isArray(lines) && lines.length > 0 && lines.length <= scriptLimit &&
+        check(dialogue.rate === 24000 && Array.isArray(lines) && (lines.length > 0 || p.dialogue.prefixFrames > 0) && lines.length <= scriptLimit &&
           lines.every(line => line && typeof line.text === 'string' && line.text.trim() && line.text.length <= scriptLimit && !line.text.includes('\n') &&
             Number.isSafeInteger(line.frames) && line.frames > 0), 'Invalid dialogue line map.');
-        let end = 0, cueIndex = 0;
+        const prefix = p.dialogue.prefixFrames ?? 0;
+        check(Number.isSafeInteger(prefix) && prefix >= 0 && (!prefix || dialogue.cues.length && Math.round(dialogue.cues[0].end * 24000) <= prefix), 'Invalid dialogue title duration.');
+        if (prefix) dialogue.prefixFrames = prefix;
+        let end = prefix, cueIndex = prefix ? 1 : 0;
         for (const line of lines) {
           end += line.frames;
           while (cueIndex < dialogue.cues.length && Math.round(dialogue.cues[cueIndex].start * 24000) < end) {

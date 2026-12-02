@@ -86,6 +86,7 @@
         <p id="page-no-results" role="status" hidden>No matching pages.</p>
       </nav>
       <div class="project-bar"><label>Page name<input id="page-name" maxlength="100"></label>
+        <label><input type="checkbox" id="speak-page-title"> Include page title before script</label>
         <details class="chapter-art"><summary><span>Chapter image</span><small>Optional</small></summary>
           <button type="button" class="secondary chapter-upload" id="choose-chapter-image"><i data-icon="upload"></i><span id="chapter-upload-label">Add image</span></button>
           <input hidden type="file" id="chapter-image-file" accept="image/png,image/jpeg,image/webp" aria-label="Upload chapter image">
@@ -111,6 +112,7 @@
             <button class="play" id="play" aria-label="Play audio" title="Play audio" disabled><i data-icon="play"></i></button>
             <button class="play" id="pause-audio" aria-label="Pause audio" title="Pause audio" disabled><i data-icon="pause"></i></button>
             <button class="time-jump" id="rewind" aria-label="Rewind 5 seconds" title="Rewind 5 seconds" disabled>−5 s</button>
+            <button class="time-jump" id="skip-title" hidden>Skip title</button>
             <button class="time-jump" id="forward" aria-label="Forward 5 seconds" title="Forward 5 seconds" disabled>+5 s</button>
           </div>
           <span class="time"><span id="elapsed">00:00</span><span class="muted"> / </span><span class="muted" id="duration">00:00</span></span>
@@ -299,6 +301,7 @@
           </div>
           <button type="button" class="secondary" id="prompt-fullscreen" aria-pressed="false">Full screen</button>
         </div>
+        <p id="prompt-title" hidden></p>
         <textarea id="prompt-script" rows="7" aria-label="Page script teleprompter"></textarea>
       </details>
       <div class="record-controls">

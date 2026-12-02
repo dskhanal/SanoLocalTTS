@@ -5,10 +5,10 @@ import { pcmWaveform, wavHeader } from './audio.js';
 const rate = 24000;
 const frame = seconds => Math.round(seconds * rate);
 
-export function dialogueLines(script, plan, cues, duration, verifyText = false) {
+export function dialogueLines(script, plan, cues, duration, verifyText = false, prefixFrames = 0) {
   const lines = [];
   const source = script.split('\n');
-  let position = 0, cueIndex = 0, pendingPause = 0, lastLine;
+  let position = prefixFrames, cueIndex = prefixFrames ? 1 : 0, pendingPause = 0, lastLine;
   for (const part of plan) {
     if (part.line !== lastLine) {
       lines.push({ text: source[part.line].trim(), frames: 0 });
@@ -33,7 +33,7 @@ export function dialogueLines(script, plan, cues, duration, verifyText = false) 
 }
 
 export function lineRange(track, index, operation = 'replace') {
-  const start = track.lines.slice(0, index).reduce((sum, line) => sum + line.frames, 0);
+  const start = track.lines.slice(0, index).reduce((sum, line) => sum + line.frames, track.prefixFrames ?? 0);
   return { start, end: operation === 'insert' ? start : start + track.lines[index].frames };
 }
 
@@ -56,5 +56,5 @@ export async function spliceDialogueLine(track, index, text, take, operation = '
   const inserted = take ? [{ text, frames }] : [];
   lines.splice(index, operation === 'insert' ? 0 : 1, ...inserted);
   const peaks = await pcmWaveform(blob);
-  return { blob, duration: total / rate, peaks, cues, lines };
+  return { blob, rate, duration: total / rate, peaks, cues, lines, scriptStart: track.prefixFrames ? cues[1]?.start : undefined, prefixFrames: track.prefixFrames };
 }

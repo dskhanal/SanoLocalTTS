@@ -3,6 +3,13 @@
   const el = id => document.getElementById(id);
   const audio = el('audio');
   const chapters = el('chapters');
+  el('open-chapter-image').onclick = () => {
+    const image = el('chapter-image');
+    el('large-chapter-image').src = image.src;
+    el('large-image-description').textContent = image.alt;
+    el('large-image-description').hidden = !image.alt;
+    el('image-viewer').showModal();
+  };
   el('playback-speed').onchange = event => {
     const rate = Number(event.target.value);
     audio.defaultPlaybackRate = rate;
@@ -225,6 +232,10 @@
     seekAudio(Math.max(0, Math.min(audio.duration, audio.currentTime + delta)));
     render();
   }
+  el('skip-title').onclick = () => {
+    seekAudio(lesson.chapters[current].scriptStart);
+    render();
+  };
   el('rewind-five').onclick = () => skipSeconds(-5);
   el('forward-five').onclick = () => skipSeconds(5);
   el('seek').oninput = () => { cancelIntro(); seekAudio(Number(el('seek').value)); render(); };
@@ -576,6 +587,8 @@
     }
     let i = 0;
     while (i + 1 < lesson.chapters.length && lesson.chapters[i + 1].start <= time) i++;
+    const activeChapter = lesson.chapters[i];
+    el('skip-title').hidden = !(time >= activeChapter.start && time < activeChapter.scriptStart);
     if (current !== i) {
       if (current >= 0) chapterButtons[current].removeAttribute('aria-current');
       if (current >= 0 && el('cover').hidden) el('mode-menu').open = false;
@@ -592,7 +605,7 @@
       const chapter = lesson.chapters[i];
       el('heading').textContent = chapter.title;
       const art = el('chapter-image');
-      art.hidden = !chapter.image;
+      el('open-chapter-image').hidden = !chapter.image;
       art.alt = chapter.imageAlt || '';
       if (chapter.image) art.src = chapter.image;
       else art.removeAttribute('src');

@@ -255,7 +255,7 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
         $('file-page').options[pageIndex].text = name;
         const label = $('audio-page-list').children[pageIndex];
         label.lastChild.textContent = ' ' + name + (label.firstChild.disabled ? ' (no audio)' : '');
-        if (page === current()) $('page-name').value = page.title;
+        if (page === current()) { $('page-name').value = page.title; updatePromptTitle(); }
         for (const button of moves.children) button.setAttribute('aria-label', 'Move ' + page.title + ' ' + button.dataset.direction);
         drawPages();
         scheduleSave();
@@ -290,12 +290,19 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
       return item;
     }));
   }
+  function updatePromptTitle() {
+    const prompt = $('prompt-title');
+    prompt.hidden = !expanded || !$('speak-page-title').checked;
+    prompt.textContent = current().title + ' — pause before reading the script.';
+  }
+  $('speak-page-title').onchange = updatePromptTitle;
   function draw() {
     $('project-mode').setAttribute('aria-checked', String(expanded));
     $('project-mode-label').textContent = expanded ? 'Project workspace on' : 'Project workspace off';
     $('project-tools').hidden = $('project-sidebar').hidden = !expanded;
     $('project-name').value = project.name;
     $('page-name').value = current().title;
+    updatePromptTitle();
     drawChapterImage();
     drawPages();
     updateLocks();
@@ -360,6 +367,7 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
   $('project-name').onblur = () => { $('project-name').value = project.name; };
   $('page-name').oninput = () => {
     current().title = $('page-name').value.trim() || 'Page ' + position();
+    updatePromptTitle();
     drawPages();
   };
   $('page-name').onblur = () => { $('page-name').value = current().title; };
