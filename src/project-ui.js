@@ -214,6 +214,7 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     $('file-page').replaceChildren(...project.pages.map((page, i) => new Option(pageLabel(page, i), i)));
     $('file-page').value = project.activePage;
     drawPageFiles();
+    $('auto-chapter-quiz').checked = project.autoQuiz !== false;
     $('cover-description').value = project.coverDescription || '';
     drawCoverImage();
     $('chapter-gap').value = project.chapterGap ?? 0;
@@ -432,6 +433,10 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
       notice('Audiobook ZIP exported.');
     });
   }
+  $('auto-chapter-quiz').onchange = event => {
+    project.autoQuiz = event.target.checked;
+    scheduleSave();
+  };
   $('cover-description').oninput = event => { project.coverDescription = event.target.value; scheduleSave(); };
   function drawCoverImage() {
     const image = $('cover-thumbnail');
@@ -641,7 +646,7 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     const entries = await read(catalog.getAll());
     await Promise.all(entries.filter(entry => entry.id !== keepId && entry.name === sample.name).map(async entry => {
       const saved = (await read(projects.get(entry.id)))?.project;
-      if (!saved || saved.coverImage !== sample.coverImage || saved.coverDescription !== sample.coverDescription ||
+      if (!saved || (saved.autoQuiz !== false) !== (sample.autoQuiz !== false) || saved.coverImage !== sample.coverImage || saved.coverDescription !== sample.coverDescription ||
           saved.pages.length !== sample.pages.length) return;
       const matches = saved.pages.every((page, i) => {
         const stock = sample.pages[i];

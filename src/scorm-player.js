@@ -381,6 +381,7 @@
   const learnerScope = connected ? JSON.stringify(api.LMSGetValue('cmi.core.student_id')) + '.' : '';
   const progressKey = 'sano.played.' + learnerScope + lessonKey;
   const skipQuizzes = el('skip-quizzes');
+  skipQuizzes.closest('.mode-row').hidden = !lesson.chapters.some(chapter => chapter.quiz);
   const quizPreferenceKey = progressKey + '.skipQuizzes';
   try { skipQuizzes.checked = localStorage.getItem(quizPreferenceKey) === 'true'; } catch {}
   skipQuizzes.onchange = () => {
@@ -606,6 +607,9 @@
     audio.pause();
     el('quiz-question').textContent = quiz.question;
     el('quiz-feedback').textContent = '';
+    quizDialog.returnValue = '';
+    el('quiz-replay').hidden = true;
+    el('quiz-continue').value = 'skip';
     el('quiz-continue').textContent = 'Skip quiz';
     el('quiz-options').replaceChildren(...quiz.choices.map((choice, i) => {
       const button = document.createElement('button');
@@ -614,18 +618,31 @@
         el('quiz-feedback').textContent = i === quiz.correct ? 'Correct.' : 'The answer is “' + quiz.choices[quiz.correct] + '”';
         for (const option of el('quiz-options').children) option.disabled = true;
         el('quiz-continue').textContent = index + 1 < count ? 'Next chapter' : 'Finish';
+        el('quiz-continue').value = index + 1 < count ? 'next' : 'finish';
+        el('quiz-replay').hidden = false;
         el('quiz-continue').focus();
       };
       return button;
     }));
+    quizDialog.onclose = () => {
+      if (quizDialog.returnValue === 'replay') {
+        quizChapter = -1;
+        playChapter(lesson.chapters[index]);
+      } else if (index + 1 < count) {
+        playChapter(lesson.chapters[index + 1]);
+      } else if (quizDialog.returnValue === 'finish') {
+        el('title').click();
+      } else {
+        el('play').focus();
+      }
+    };
     quizDialog.showModal();
     return true;
   }
-  el('quiz-continue').onclick = () => quizDialog.close();
-  quizDialog.onclose = () => {
-    if (quizChapter + 1 < count) playChapter(lesson.chapters[quizChapter + 1]);
-    else el('title').click();
-  };
+  el('quiz-replay').onclick = () => quizDialog.close('replay');
+  el('quiz-continue').onclick = () => quizDialog.close(
+    el('quiz-continue').value
+  );
   function render() {
     if (quizDialog.open) return;
     const time = audio.currentTime;

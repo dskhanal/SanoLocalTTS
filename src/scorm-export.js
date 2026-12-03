@@ -17,8 +17,10 @@ async function playerAssets(project, preview = false) {
       .replace(/[{}]/g, '')
       .split('\n').map(line => line.trim().replace(/[ \t]+/g, ' ').replace(/ +([,.!?;:])/g, '$1')).join('\n')
   }));
-  const quizzes = makeChapterQuizzes(chapters);
-  chapters.forEach((chapter, i) => { chapter.quiz = quizzes[i]; });
+  if (project.autoQuiz !== false) {
+    const quizzes = makeChapterQuizzes(chapters);
+    chapters.forEach((chapter, i) => { chapter.quiz = quizzes[i]; });
+  }
   if (project.playerTiming !== false) {
     const pages = orderedChapters(project).filter(page => chapterSource(page, project.skipEmptyChapters) !== 'skip');
     for (const [index, page] of pages.entries()) {

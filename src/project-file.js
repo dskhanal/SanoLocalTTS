@@ -46,7 +46,7 @@ export async function projectFile(project) {
     sounds: Object.fromEntries(Object.entries(page.sounds ?? {}).map(([name, clip]) => [name, trackRef(clip)])),
     recorder: { ...page.recorder, editSource: recordRef(page.recorder.editSource), original: trackRef(page.recorder.original) }
   }));
-  const header = JSON.stringify({ format, version, coverImage: project.coverImage, coverDescription: project.coverDescription, playerTiming: project.playerTiming, startWithCaptionedImage: project.startWithCaptionedImage, name: project.name, activePage: project.activePage, skipEmptyChapters: project.skipEmptyChapters, chapterGap: project.chapterGap, chapterFormat: project.chapterFormat, pages });
+  const header = JSON.stringify({ format, version, coverImage: project.coverImage, coverDescription: project.coverDescription, playerTiming: project.playerTiming, autoQuiz: project.autoQuiz, startWithCaptionedImage: project.startWithCaptionedImage, name: project.name, activePage: project.activePage, skipEmptyChapters: project.skipEmptyChapters, chapterGap: project.chapterGap, chapterFormat: project.chapterFormat, pages });
   const parts = [header.slice(0, -1), ',"audio":['];
   let separator = '';
   for (const blob of blobs.keys()) {
@@ -264,7 +264,7 @@ export async function openProject(file, validateSettings) {
       if (strength && page[source]) page[source] = await setSpeechBreaths(page[source], strength);
     }
   }
-  return { coverImage: data.coverImage, coverDescription: data.coverDescription, playerTiming: data.playerTiming, startWithCaptionedImage: data.startWithCaptionedImage === true || undefined, name: data.name, activePage: data.activePage, skipEmptyChapters: data.skipEmptyChapters !== false, chapterGap: data.chapterGap, chapterFormat: data.chapterFormat, pages };
+  return { coverImage: data.coverImage, coverDescription: data.coverDescription, playerTiming: data.playerTiming, autoQuiz: data.autoQuiz !== false, startWithCaptionedImage: data.startWithCaptionedImage === true || undefined, name: data.name, activePage: data.activePage, skipEmptyChapters: data.skipEmptyChapters !== false, chapterGap: data.chapterGap, chapterFormat: data.chapterFormat, pages };
 }
 
 export function createArchive() {
