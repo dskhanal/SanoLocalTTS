@@ -16,7 +16,7 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     page.matchVoice = page.settings.voice;
     return { ...page, title };
   }
-  const newWorkspace = () => ({ name: 'Untitled project', pages: [blankPage('Page 1')], activePage: 0 });
+  const newWorkspace = () => ({ name: 'Untitled audiobook', pages: [blankPage('Page 1')], activePage: 0 });
   let standalone = newWorkspace();
   standalone.pages[0].mode = standalone.pages[0].source = 'record';
   let editorProject = newWorkspace();
@@ -49,7 +49,7 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
   const standaloneKey = 'sano-local-tts.standalone.v1';
   const modeKey = 'sano-local-tts.project-mode.v1';
   let timer, lastDraft, database, dirty = false, initializing = true;
-  const storageError = 'Whole-project autosave unavailable. Save project JSON to keep your audio and settings.';
+  const storageError = 'Audiobook autosave unavailable. Save audiobook JSON to keep your audio and settings.';
   function saveDraft(savedExpanded = expanded) {
     // Event listeners pass an Event when flushing on pagehide.
     if (typeof savedExpanded !== 'boolean') savedExpanded = expanded;
@@ -298,7 +298,7 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
   $('speak-page-title').onchange = updatePromptTitle;
   function draw() {
     $('project-mode').setAttribute('aria-checked', String(expanded));
-    $('project-mode-label').textContent = expanded ? 'Project workspace on' : 'Project workspace off';
+    $('project-mode-label').textContent = expanded ? 'Audiobook Project on' : 'Audiobook Project off';
     $('project-tools').hidden = $('project-sidebar').hidden = !expanded;
     $('project-name').value = project.name;
     $('page-name').value = current().title;
@@ -363,7 +363,7 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     await saveDraft();
     notice();
   });
-  $('project-name').oninput = () => { project.name = $('project-name').value.trim() || 'Untitled project'; };
+  $('project-name').oninput = () => { project.name = $('project-name').value.trim() || 'Untitled audiobook'; };
   $('project-name').onblur = () => { $('project-name').value = project.name; };
   $('page-name').oninput = () => {
     current().title = $('page-name').value.trim() || 'Page ' + position();
@@ -380,7 +380,7 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
   $('move-before').onclick = () => move(-1);
   $('move-after').onclick = () => move(1);
   $('remove-page').onclick = () => {
-    if (project.pages.length < 2 || !window.confirm('Remove “' + current().title + '” and its audio from this project?')) return;
+    if (project.pages.length < 2 || !window.confirm('Remove “' + current().title + '” and its audio from this audiobook?')) return;
     project.pages.splice(project.activePage, 1);
     project.activePage = Math.min(project.activePage, project.pages.length - 1);
     restore(current());
@@ -412,21 +412,21 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     return '-' + timestamp + ending;
   }
   async function save(zip, close = false) {
-    await run(zip ? 'Packing all pages…' : 'Saving project…', async () => {
+    await run(zip ? 'Packing all pages…' : 'Saving audiobook…', async () => {
       const blob = await (zip ? projectZip(project) : projectFile(project));
       if (!zip) {
         dirty = true;
         const saved = await saveDraft();
         download(blob, datedSuffix('.json'));
-        if (!saved) return notice('JSON downloaded. Browser storage was unavailable, so the project remains open.');
+        if (!saved) return notice('JSON downloaded. Browser storage was unavailable, so the audiobook remains open.');
         if (close) {
           switchWorkspace();
           await saveDraft();
         }
-        return notice('Project saved in this browser and downloaded as JSON.');
+        return notice('Audiobook saved in this browser and downloaded as JSON.');
       }
       download(blob, datedSuffix('.zip'));
-      notice('Project ZIP exported.');
+      notice('Audiobook ZIP exported.');
     });
   }
   $('cover-description').oninput = event => { project.coverDescription = event.target.value; scheduleSave(); };
@@ -563,18 +563,18 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     notice();
   };
   function hasWork() {
-    return project.pages.length > 1 || project.name !== 'Untitled project' || current().title !== 'Page 1' ||
+    return project.pages.length > 1 || !['Untitled audiobook', 'Untitled project'].includes(project.name) || current().title !== 'Page 1' ||
       Object.keys(current().sounds ?? {}).length > 0 || Object.keys(current().soundMixes ?? {}).length > 0 || current().conversation.theme !== empty.conversation.theme || (current().conversation.breathDb ?? 0) !== 0 || current().script !== empty.script || current().conversation.script !== empty.conversation.script || current().dialogue || current().voice || current().record || JSON.stringify(current().settings) !== JSON.stringify(blankPage('Page 1').settings);
   }
   async function keepCurrent() {
     if (!hasWork()) return true;
     dirty = true;
-    return await saveDraft() || window.confirm('Browser storage could not save this project. Continue without saving it?');
+    return await saveDraft() || window.confirm('Browser storage could not save this audiobook. Continue without saving it?');
   }
-  $('new-project').onclick = () => run('Starting a project…', async () => {
-    if (!await keepCurrent()) return notice('Current project kept.');
+  $('new-project').onclick = () => run('Starting an audiobook…', async () => {
+    if (!await keepCurrent()) return notice('Current audiobook kept.');
     projectId = newId();
-    project = { name: 'Untitled project', pages: [blankPage('Page 1')], activePage: 0 };
+    project = { name: 'Untitled audiobook', pages: [blankPage('Page 1')], activePage: 0 };
     $('page-search').value = '';
     restore(current());
     notice();
@@ -658,8 +658,8 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
   }
   $('open-sample-project').onclick = () => {
     picker.close();
-    void run('Opening sample project…', async () => {
-      if (!await keepCurrent()) return notice('Current project kept.');
+    void run('Opening sample audiobook…', async () => {
+      if (!await keepCurrent()) return notice('Current audiobook kept.');
       const sample = await loadSampleProject(validateSettings);
       stopPlayback();
       projectId = newId();
@@ -679,27 +679,27 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     const list = $('saved-projects');
     list.replaceChildren();
     picker.showModal();
-    $('saved-message').textContent = 'Loading saved projects…';
+    $('saved-message').textContent = 'Loading saved audiobooks…';
     try {
       checkpoint();
       if (database && hasWork()) { dirty = true; await saveDraft(); }
       const entries = await read(database.transaction('catalog').objectStore('catalog').getAll());
       entries.sort((a, b) => b.updated - a.updated);
-      $('saved-message').textContent = entries.length ? 'Saved in this browser' : 'No projects saved in this browser yet.';
+      $('saved-message').textContent = entries.length ? 'Saved in this browser' : 'No audiobooks saved in this browser yet.';
       for (const item of entries) {
         const button = document.createElement('button');
         button.className = 'secondary';
         button.textContent = item.name;
         const detail = document.createElement('small');
-        detail.textContent = [item.id === projectId ? 'Current project' : '', item.pages + (item.pages === 1 ? ' page' : ' pages'), new Date(item.updated).toLocaleString()].filter(Boolean).join(' · ');
+        detail.textContent = [item.id === projectId ? 'Current audiobook' : '', item.pages + (item.pages === 1 ? ' page' : ' pages'), new Date(item.updated).toLocaleString()].filter(Boolean).join(' · ');
         button.append(detail);
         button.onclick = () => {
           picker.close();
-          void run('Opening project…', async () => {
+          void run('Opening audiobook…', async () => {
             if (item.id !== projectId) {
-              if (!await keepCurrent()) return notice('Current project kept.');
+              if (!await keepCurrent()) return notice('Current audiobook kept.');
               const saved = await read(database.transaction('projects').objectStore('projects').get(item.id));
-              if (!saved) throw new Error('This project is no longer available.');
+              if (!saved) throw new Error('This audiobook is no longer available.');
               stopPlayback();
               projectId = item.id;
               project = saved.project;
@@ -752,7 +752,7 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
             if (active) {
               stopPlayback();
               projectId = newId();
-              project = { name: 'Untitled project', pages: [blankPage('Page 1')], activePage: 0 };
+              project = { name: 'Untitled audiobook', pages: [blankPage('Page 1')], activePage: 0 };
               $('page-search').value = '';
               restore(current());
               draw();
@@ -762,9 +762,9 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
               localStorage.removeItem(draftKey);
             }
             row.remove();
-            $('saved-message').textContent = list.children.length ? 'Saved in this browser' : 'No projects saved in this browser yet.';
+            $('saved-message').textContent = list.children.length ? 'Saved in this browser' : 'No audiobooks saved in this browser yet.';
           } catch {
-            $('saved-message').textContent = 'Could not clear this project. Please try again.';
+            $('saved-message').textContent = 'Could not clear this audiobook. Please try again.';
           } finally {
             picker.inert = false;
             (list.querySelector('button') ?? $('browse-project')).focus();
@@ -773,16 +773,16 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
         row.append(button, clear, confirmation);
         list.append(row);
       }
-    } catch { $('saved-message').textContent = 'Browser projects are unavailable. You can still open a JSON file.'; }
+    } catch { $('saved-message').textContent = 'Browser audiobooks are unavailable. You can still open a JSON file.'; }
   };
   $('project-file').onchange = event => {
     const file = event.target.files[0];
     event.target.value = '';
     if (!file) return;
     picker.close();
-    void run('Reading project…', async () => {
+    void run('Reading audiobook…', async () => {
       const loaded = await openProject(file, validateSettings);
-      if (!await keepCurrent()) return notice('Current project kept.');
+      if (!await keepCurrent()) return notice('Current audiobook kept.');
       picker.close();
       stopPlayback();
       projectId = newId();

@@ -46,7 +46,7 @@ export async function projectFile(project) {
     sounds: Object.fromEntries(Object.entries(page.sounds ?? {}).map(([name, clip]) => [name, trackRef(clip)])),
     recorder: { ...page.recorder, editSource: recordRef(page.recorder.editSource), original: trackRef(page.recorder.original) }
   }));
-  const header = JSON.stringify({ format, version, coverImage: project.coverImage, coverDescription: project.coverDescription, playerTiming: project.playerTiming, name: project.name, activePage: project.activePage, skipEmptyChapters: project.skipEmptyChapters, chapterGap: project.chapterGap, chapterFormat: project.chapterFormat, pages });
+  const header = JSON.stringify({ format, version, coverImage: project.coverImage, coverDescription: project.coverDescription, playerTiming: project.playerTiming, startWithCaptionedImage: project.startWithCaptionedImage, name: project.name, activePage: project.activePage, skipEmptyChapters: project.skipEmptyChapters, chapterGap: project.chapterGap, chapterFormat: project.chapterFormat, pages });
   const parts = [header.slice(0, -1), ',"audio":['];
   let separator = '';
   for (const blob of blobs.keys()) {
@@ -82,9 +82,9 @@ function loadAudio(encoded) {
   check(data.length > 44 && data.length % 2 === 0 && tag(0) === 'RIFF' && tag(8) === 'WAVE' &&
     tag(12) === 'fmt ' && tag(36) === 'data' && view.getUint32(16, true) === 16 &&
     view.getUint16(20, true) === 1 && view.getUint16(22, true) === 1 && view.getUint16(34, true) === 16 &&
-    view.getUint32(40, true) === data.length - 44, 'A project audio asset is not a valid mono PCM WAV.');
+    view.getUint32(40, true) === data.length - 44, 'An audiobook audio asset is not a valid mono PCM WAV.');
   const rate = view.getUint32(24, true);
-  check([22050, 24000, 48000].includes(rate), 'Unrecognised project WAV sample rate.');
+  check([22050, 24000, 48000].includes(rate), 'Unrecognised audiobook WAV sample rate.');
   const frames = (data.length - 44) / 2;
   const peaks = new Float32Array(600);
   for (let i = 0; i < frames; i++) {
@@ -96,11 +96,11 @@ function loadAudio(encoded) {
 
 export async function openProject(file, validateSettings) {
   const data = JSON.parse(await file.text());
-  check(data?.format === format && [1, 2, 3, 4, 5, 6, version].includes(data.version), 'Choose a supported Sano Local.TTS project JSON file.');
+  check(data?.format === format && [1, 2, 3, 4, 5, 6, version].includes(data.version), 'Choose a supported Sano Local.TTS audiobook JSON file.');
   const title = value => typeof value === 'string' && value.trim() && value.length <= 100;
   check(title(data.name) && Array.isArray(data.pages) && data.pages.length > 0 &&
     Number.isInteger(data.activePage) && data.activePage >= 0 && data.activePage < data.pages.length &&
-    Array.isArray(data.audio), 'Invalid project name, active page, or contents.');
+    Array.isArray(data.audio), 'Invalid audiobook name, active page, or contents.');
   check(Number.isFinite(data.chapterGap ?? 0) && (data.chapterGap ?? 0) >= 0 &&
     ['SRT', 'VTT'].includes(data.chapterFormat ?? 'SRT'), 'Invalid chapter export settings.');
   const assets = data.audio.map(loadAudio);
@@ -264,7 +264,7 @@ export async function openProject(file, validateSettings) {
       if (strength && page[source]) page[source] = await setSpeechBreaths(page[source], strength);
     }
   }
-  return { coverImage: data.coverImage, coverDescription: data.coverDescription, playerTiming: data.playerTiming, name: data.name, activePage: data.activePage, skipEmptyChapters: data.skipEmptyChapters !== false, chapterGap: data.chapterGap, chapterFormat: data.chapterFormat, pages };
+  return { coverImage: data.coverImage, coverDescription: data.coverDescription, playerTiming: data.playerTiming, startWithCaptionedImage: data.startWithCaptionedImage === true || undefined, name: data.name, activePage: data.activePage, skipEmptyChapters: data.skipEmptyChapters !== false, chapterGap: data.chapterGap, chapterFormat: data.chapterFormat, pages };
 }
 
 export function createArchive() {

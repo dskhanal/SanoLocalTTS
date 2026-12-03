@@ -79,7 +79,7 @@ export function setupMonitor(onTime, onError, getTitle) {
   }
 
   function update() {
-    byId('skip-title').hidden = !(track && player.currentTime < scriptStart(track, getTitle()));
+    byId('skip-title').disabled = !(track && player.currentTime < scriptStart(track, getTitle()));
     rewind.disabled = !track || player.currentTime <= 0;
     forward.disabled = !track || player.currentTime >= track.duration;
     byId('elapsed').textContent = clock(player.currentTime);

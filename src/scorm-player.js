@@ -3,6 +3,7 @@
   const el = id => document.getElementById(id);
   const audio = el('audio');
   const chapters = el('chapters');
+  let preferredView = lesson.startWithCaptionedImage ? 'image' : 'caption';
   el('open-chapter-image').onclick = () => {
     const image = el('chapter-image');
     el('large-chapter-image').src = image.src;
@@ -44,7 +45,7 @@
   };
   el('begin').onclick = () => {
     el('mode-menu').open = false;
-    fullscreen.before(displaySettings);
+    el('skip-title').before(displaySettings);
     el('cover').hidden = true;
     el('lesson-layout').hidden = false;
     reporter?.begin(current);
@@ -75,6 +76,7 @@
   function startChapterAudio() {
     cancelIntro();
     const chapter = lesson.chapters[current];
+    if (skipTitles && audio.currentTime < chapter.scriptStart) seekAudio(chapter.scriptStart);
     const first = firstCues[current]?.start ?? chapter.start;
     const lead = Math.max(0, first - audio.currentTime) / audio.playbackRate;
     const delay = audio.currentTime <= chapter.start + .12 ? Math.max(0, 1000 - lead * 1000) : 0;
@@ -169,7 +171,7 @@
     audio.currentTime = time;
   }
   function playChapter(chapter) {
-    seekAudio(chapter.start);
+    seekAudio(skipTitles && chapter.scriptStart ? chapter.scriptStart : chapter.start);
     render();
     startChapterAudio();
   }
@@ -232,10 +234,6 @@
     seekAudio(Math.max(0, Math.min(audio.duration, audio.currentTime + delta)));
     render();
   }
-  el('skip-title').onclick = () => {
-    seekAudio(lesson.chapters[current].scriptStart);
-    render();
-  };
   el('rewind-five').onclick = () => skipSeconds(-5);
   el('forward-five').onclick = () => skipSeconds(5);
   el('seek').oninput = () => { cancelIntro(); seekAudio(Number(el('seek').value)); render(); };
@@ -380,6 +378,22 @@
   const lessonKey = JSON.stringify([lesson.title, lesson.chapters.map(c => [c.title, c.end])]);
   const learnerScope = connected ? JSON.stringify(api.LMSGetValue('cmi.core.student_id')) + '.' : '';
   const progressKey = 'sano.played.' + learnerScope + lessonKey;
+  const skipTitleKey = progressKey + '.skipTitles';
+  const skipButton = el('skip-title');
+  let skipTitles = false;
+  try { skipTitles = localStorage.getItem(skipTitleKey) === 'true'; } catch {}
+  skipButton.setAttribute('aria-pressed', String(skipTitles));
+  skipButton.disabled = !lesson.chapters.some(chapter => chapter.scriptStart > chapter.start);
+  skipButton.onclick = () => {
+    skipTitles = !skipTitles;
+    skipButton.setAttribute('aria-pressed', String(skipTitles));
+    try { localStorage.setItem(skipTitleKey, String(skipTitles)); } catch {}
+    const chapter = lesson.chapters[current];
+    if (skipTitles && audio.currentTime < chapter.scriptStart) seekAudio(chapter.scriptStart);
+    updateProgress();
+    render();
+  };
+
   const bookmarkKey = 'sano.bookmarks.' + learnerScope + lessonKey;
   let bookmarks = [];
   try {
@@ -452,12 +466,13 @@
     let currentComplete = false, completed = 0;
     for (const [index, chapter] of lesson.chapters.entries()) {
       if (chapter.end <= chapter.start) continue;
-      while (first < merged.length && merged[first][1] <= chapter.start) first++;
+      const listeningStart = skipTitles && chapter.scriptStart ? chapter.scriptStart : chapter.start;
+      while (first < merged.length && merged[first][1] <= listeningStart) first++;
       let listened = 0;
       for (let i = first; i < merged.length && merged[i][0] < chapter.end; i++) {
-        listened += Math.min(merged[i][1], chapter.end) - Math.max(merged[i][0], chapter.start);
+        listened += Math.min(merged[i][1], chapter.end) - Math.max(merged[i][0], listeningStart);
       }
-      const duration = chapter.end - chapter.start;
+      const duration = chapter.end - listeningStart;
       const complete = listened > 0 && duration - listened < .001;
       const button = chapterButtons[index];
       const tick = complete ? '✓' : '';
@@ -482,7 +497,7 @@
   }
   let resetBookmark = false;
   el('reset-progress').onclick = () => {
-    if (!window.confirm('Reset listening progress for this project and start again at 0%?')) return;
+    if (!window.confirm('Reset listening progress for this audiobook and start again at 0%?')) return;
     reporter?.reset();
     previous = [];
     resetBookmark = true;
@@ -588,7 +603,10 @@
     let i = 0;
     while (i + 1 < lesson.chapters.length && lesson.chapters[i + 1].start <= time) i++;
     const activeChapter = lesson.chapters[i];
-    el('skip-title').hidden = !(time >= activeChapter.start && time < activeChapter.scriptStart);
+    if (skipTitles && !audio.paused && !audio.seeking && time < activeChapter.scriptStart) {
+      seekAudio(activeChapter.scriptStart);
+      return;
+    }
     if (current !== i) {
       if (current >= 0) chapterButtons[current].removeAttribute('aria-current');
       if (current >= 0 && el('cover').hidden) el('mode-menu').open = false;
@@ -609,6 +627,7 @@
       art.alt = chapter.imageAlt || '';
       if (chapter.image) art.src = chapter.image;
       else art.removeAttribute('src');
+      updateView();
       if (advancing) startChapterAudio();
       el('script').replaceChildren(...chapter.text.split(/\n+/).filter(Boolean).map(text => {
         const p = document.createElement('p');
@@ -660,14 +679,31 @@
   resizeCaption(0);
   el('caption-smaller').onclick = () => resizeCaption(-25);
   el('caption-larger').onclick = () => resizeCaption(25);
-  function showScript(show) {
-    el('script').hidden = !show;
-    el('caption-area').hidden = show;
-    el('script-tab').setAttribute('aria-pressed', String(show));
-    el('caption-tab').setAttribute('aria-pressed', String(!show));
+  function updateView() {
+    const hasImage = Boolean(lesson.chapters[current]?.image);
+    const mode = preferredView === 'image' && !hasImage ? 'caption' : preferredView;
+    const imageMode = mode === 'image';
+    const textMode = imageMode ? el('image-text').value : mode;
+    el('image-tab').disabled = !hasImage;
+    el('chapter-body').classList.toggle('image-mode', imageMode);
+    el('image-options').hidden = !imageMode;
+    const description = lesson.chapters[current]?.imageAlt || '';
+    el('image-description').textContent = description;
+    el('image-description').hidden = textMode !== 'alt' || !description;
+    el('reading').hidden = textMode === 'alt';
+    el('script').hidden = textMode !== 'script';
+    el('caption-area').hidden = textMode !== 'caption';
+    for (const view of ['caption', 'script', 'image']) {
+      el(view + '-tab').setAttribute('aria-pressed', String(view === mode));
+    }
   }
-  el('caption-tab').onclick = () => showScript(false);
-  el('script-tab').onclick = () => showScript(true);
+  for (const view of ['caption', 'script', 'image']) {
+    el(view + '-tab').onclick = () => {
+      preferredView = view;
+      updateView();
+    };
+  }
+  el('image-text').onchange = updateView;
   chapters.onchange = () => playChapter(lesson.chapters[chapters.selectedIndex]);
   audio.ontimeupdate = () => {
     render();

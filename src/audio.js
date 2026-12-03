@@ -124,7 +124,7 @@ export async function decodeMono(file, rate) {
 }
 
 export function wavHeader(rate, length) {
-  if (length * 2 + 36 > 0xffffffff) throw new Error('This track exceeds the 4 GB WAV limit. Split it across project pages.');
+  if (length * 2 + 36 > 0xffffffff) throw new Error('This track exceeds the 4 GB WAV limit. Split it across audiobook pages.');
   const header = new DataView(new ArrayBuffer(44));
   function tag(offset, text) {
     for (let i = 0; i < text.length; i++) header.setUint8(offset + i, text.charCodeAt(i));

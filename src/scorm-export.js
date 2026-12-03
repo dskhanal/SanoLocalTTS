@@ -33,7 +33,7 @@ async function playerAssets(project, preview = false) {
       }
     }
   }
-  const lesson = { coverImage: project.coverImage, description: project.coverDescription, title: project.name, chapters, cues, preview };
+  const lesson = { startWithCaptionedImage: project.startWithCaptionedImage === true, coverImage: project.coverImage, description: project.coverDescription, title: project.name, chapters, cues, preview };
   return {
     'lesson.js': new Blob(['const lesson = ', JSON.stringify(lesson), ';'], { type: 'text/javascript' }),
     'player.js': new Blob([playerJs], { type: 'text/javascript' }),

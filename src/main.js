@@ -472,7 +472,7 @@ for (const editor of [$('text'), $('dialogue-text')]) {
     const retained = editor.value.length - (editor.selectionEnd - editor.selectionStart);
     if (pasted && retained + pasted.length > scriptLimit) {
       event.preventDefault();
-      status('Pasting this text would exceed ' + scriptLimit.toLocaleString('en-AU') + ' characters. Shorten the selection or use another project page.', true);
+      status('Pasting this text would exceed ' + scriptLimit.toLocaleString('en-AU') + ' characters. Shorten the selection or use another audiobook page.', true);
     }
   });
 }

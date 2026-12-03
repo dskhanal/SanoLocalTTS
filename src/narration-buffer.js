@@ -41,13 +41,13 @@ export function narrationBuffer(useStorage) {
       db ??= await openScratch();
       return await storeBlob(db, blob);
     } catch (error) {
-      throw new Error('Could not store the next audio section. Check available browser storage or split the script across project pages.', { cause: error });
+      throw new Error('Could not store the next audio section. Check available browser storage or split the script across audiobook pages.', { cause: error });
     }
   }
 
   // An omitted source appends silence in bounded pieces, even for adjacent pauses.
   async function append(count, samples) {
-    if ((frames + count) * 2 + 36 > 0xffffffff) throw new Error('This track exceeds the 4 GB WAV limit. Split it across project pages.');
+    if ((frames + count) * 2 + 36 > 0xffffffff) throw new Error('This track exceeds the 4 GB WAV limit. Split it across audiobook pages.');
     for (let offset = 0; offset < count;) {
       const size = Math.min(block.length - used, count - offset);
       if (samples) block.set(samples.subarray(offset, offset + size), used);

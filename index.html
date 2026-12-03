@@ -25,10 +25,10 @@
   </div></header>
   <main>
     <div id="editor-page">
-    <header class="page-head"><div class="project-heading"><h1>Voiceover studio<span>.</span></h1><button id="project-mode" class="secondary" role="switch" aria-label="Project workspace" aria-checked="false" aria-controls="project-tools"><span class="mode-track" aria-hidden="true"></span><span id="project-mode-label">Project workspace off</span></button></div>
+    <header class="page-head"><div class="project-heading"><h1>Voiceover studio<span>.</span></h1><button id="project-mode" class="secondary" role="switch" aria-label="Audiobook Project" aria-checked="false" aria-controls="project-tools"><span class="mode-track" aria-hidden="true"></span><span id="project-mode-label">Audiobook Project off</span></button></div>
       <p>Generate voiceovers or record your own audio with timed captions.</p></header>
-    <fieldset id="project-tools" class="card project-tools" aria-label="Project controls" hidden>
-      <div class="project-bar"><label>Project name<input id="project-name" value="Untitled project" maxlength="100"></label>
+    <fieldset id="project-tools" class="card project-tools" aria-label="Audiobook controls" hidden>
+      <div class="project-bar"><label>Audiobook name<input id="project-name" value="Untitled audiobook" maxlength="100"></label>
         <div class="actions"><button id="new-project" class="secondary">New</button>
           <button id="open-project" class="secondary" aria-haspopup="dialog">Open</button>
           <button id="import-pptx" class="secondary" aria-haspopup="dialog">Import PowerPoint</button>
@@ -42,20 +42,20 @@
     </dialog>
     <dialog id="workspace-dialog" aria-labelledby="workspace-heading">
       <form method="dialog">
-        <div class="project-dialog-heading"><h2 id="workspace-heading">Copy your standalone work into a new project?</h2><button type="submit" class="secondary" value="cancel" aria-label="Stay in standalone mode">×</button></div>
+        <div class="project-dialog-heading"><h2 id="workspace-heading">Copy your standalone work into a new audiobook?</h2><button type="submit" class="secondary" value="cancel" aria-label="Stay in standalone mode">×</button></div>
         <p>Your original stays in the standalone workspace.</p>
-        <div class="actions"><button class="primary" value="create">Create project from copy</button><button class="secondary" value="continue">Open workspace without copying</button></div>
+        <div class="actions"><button class="primary" value="create">Create audiobook from copy</button><button class="secondary" value="continue">Open workspace without copying</button></div>
       </form>
     </dialog>
     <dialog id="open-dialog" aria-labelledby="open-heading">
       <div class="project-dialog-heading">
-        <h2 id="open-heading">Open project</h2>
-        <button type="button" class="secondary" id="open-close" aria-label="Close Open project dialog">×</button>
+        <h2 id="open-heading">Open audiobook</h2>
+        <button type="button" class="secondary" id="open-close" aria-label="Close Open audiobook dialog">×</button>
       </div>
       <p id="saved-message" role="status"></p>
-      <div id="saved-projects" aria-label="Projects saved in this browser"></div>
+      <div id="saved-projects" aria-label="Audiobooks saved in this browser"></div>
       <div class="actions">
-        <button type="button" class="secondary" id="open-sample-project">Open sample project</button>
+        <button type="button" class="secondary" id="open-sample-project">Open sample audiobook</button>
         <button type="button" class="secondary" id="browse-project">Browse for JSON…</button></div>
       <input type="file" id="project-file" accept=".json,application/json" hidden>
     </dialog>
@@ -74,9 +74,9 @@
     </dialog>
     <div id="project-workspace">
     <fieldset class="card project-tools" id="project-sidebar" aria-label="Page navigation and settings" hidden>
-      <nav aria-label="Project pages" class="project-browser">
+      <nav aria-label="Audiobook pages" class="project-browser">
         <div class="page-browser-tools">
-          <input type="search" id="page-search" aria-label="Find a project page by number or title" placeholder="Find page by number or title">
+          <input type="search" id="page-search" aria-label="Find an audiobook page by number or title" placeholder="Find page by number or title">
           <span id="page-position"></span><strong id="compact-page-title" hidden></strong>
           <button type="button" class="subtle" id="toggle-page-list" aria-expanded="true" aria-controls="page-search page-nav page-no-results">Hide page list</button>
           <button type="button" class="secondary" id="previous-page">Previous</button>
@@ -86,7 +86,7 @@
         <p id="page-no-results" role="status" hidden>No matching pages.</p>
       </nav>
       <div class="project-bar"><label>Page name<input id="page-name" maxlength="100"></label>
-        <label><input type="checkbox" id="speak-page-title"> Include page title before script</label>
+        <label class="title-narration"><strong>Include title</strong><input type="checkbox" role="switch" id="speak-page-title" aria-label="Include title"><span class="mode-track" aria-hidden="true"></span></label>
         <details class="chapter-art"><summary><span>Chapter image</span><small>Optional</small></summary>
           <button type="button" class="secondary chapter-upload" id="choose-chapter-image"><i data-icon="upload"></i><span id="chapter-upload-label">Add image</span></button>
           <input hidden type="file" id="chapter-image-file" accept="image/png,image/jpeg,image/webp" aria-label="Upload chapter image">
@@ -111,9 +111,9 @@
           <div class="playback-controls" role="group" aria-label="Audio playback">
             <button class="play" id="play" aria-label="Play audio" title="Play audio" disabled><i data-icon="play"></i></button>
             <button class="play" id="pause-audio" aria-label="Pause audio" title="Pause audio" disabled><i data-icon="pause"></i></button>
-            <button class="time-jump" id="rewind" aria-label="Rewind 5 seconds" title="Rewind 5 seconds" disabled>−5 s</button>
-            <button class="time-jump" id="skip-title" hidden>Skip title</button>
-            <button class="time-jump" id="forward" aria-label="Forward 5 seconds" title="Forward 5 seconds" disabled>+5 s</button>
+            <button class="time-jump" id="rewind" aria-label="Rewind 5 seconds" title="Rewind 5 seconds" disabled><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path d="M8 2 4 6l4 3M4.5 6H13a8 8 0 1 1-8 9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><text x="12.5" y="17.5" text-anchor="middle" fill="currentColor" font-size="10" font-weight="700">5</text></svg></button>
+            <button class="time-jump" id="forward" aria-label="Forward 5 seconds" title="Forward 5 seconds" disabled><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path transform="translate(24 0) scale(-1 1)" d="M8 2 4 6l4 3M4.5 6H13a8 8 0 1 1-8 9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><text x="12.5" y="17.5" text-anchor="middle" fill="currentColor" font-size="10" font-weight="700">5</text></svg></button>
+            <button class="time-jump" id="skip-title" aria-label="Skip spoken title" title="Skip spoken title" disabled><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h10M8 5v11m4-7 6 5-6 5zM21 9v10"/></svg></button>
           </div>
           <span class="time"><span id="elapsed">00:00</span><span class="muted"> / </span><span class="muted" id="duration">00:00</span></span>
           <span id="track-name">No audio loaded</span>
@@ -426,18 +426,18 @@
         <dt>Caption or revoice a recording</dt>
         <dd>Under <strong>Record audio</strong>, record a take or open an audio file. Once transcription finishes, select <strong>Edit audio</strong> to find word and sound timings and open <strong>Script to keep</strong>, or <strong>Review captions</strong> to edit the caption text. To hear those edits in a new voice, choose a replacement voice under <strong>Match recording timing</strong> and preview the first caption before generating the full track.</dd>
         <dt>Export or save your work</dt>
-        <dd>Use <strong>Export audio</strong> for a WAV or <strong>Export captions</strong> for SRT or VTT. In <strong>Project workspace</strong>, choose <strong>Save</strong> to save in this browser and download a JSON copy. Choose <strong>Save and Close</strong> to return to standalone work, or <strong>Download / Publish</strong> to choose a full project ZIP or a chapters ZIP.</dd>
+        <dd>Use <strong>Export audio</strong> for a WAV or <strong>Export captions</strong> for SRT or VTT. In <strong>Audiobook Project</strong>, choose <strong>Save</strong> to save in this browser and download a JSON copy. Choose <strong>Save and Close</strong> to return to standalone work, or <strong>Download / Publish</strong> to choose a full audiobook ZIP or a chapters ZIP.</dd>
       </dl>
     </details>
     </div>
     <section id="downloads-page" aria-labelledby="downloads-heading" hidden>
-      <header class="page-head project-heading"><div><h1 id="downloads-heading" tabindex="-1">Downloads</h1><p id="download-project-name"></p></div><button id="back-to-project" class="secondary">Back to project</button></header>
+      <header class="page-head project-heading"><div><h1 id="downloads-heading" tabindex="-1">Downloads</h1><p id="download-project-name"></p></div><button id="back-to-project" class="secondary">Back to audiobook</button></header>
       <div class="download-grid">
-      <section class="card project-package"><div><h2><i data-icon="pages"></i>Full project</h2>
-        <p>Includes the project JSON, scripts, and each page’s available audio and captions.</p></div>
+      <section class="card project-package"><div><h2><i data-icon="pages"></i>Full audiobook</h2>
+        <p>Includes the audiobook JSON, scripts, and each page’s available audio and captions.</p></div>
         <div class="actions">
-        <button type="button" id="download-full-project" class="primary"><i data-icon="download"></i>Download full project ZIP</button>
-        <button type="button" id="download-json" class="secondary">Download project JSON</button></div>
+        <button type="button" id="download-full-project" class="primary"><i data-icon="download"></i>Download full audiobook ZIP</button>
+        <button type="button" id="download-json" class="secondary">Download audiobook JSON</button></div>
       </section>
       <div class="download-sidebar">
       <section class="card"><h2 id="selected-pages-heading"><i data-icon="cc"></i>Audio and captions by page</h2>
@@ -451,7 +451,7 @@
         </fieldset>
       </section>
       <section class="card"><h2><i data-icon="text"></i>Page files</h2>
-        <fieldset id="page-file-controls"><label>Project page <select id="file-page"></select></label>
+        <fieldset id="page-file-controls"><label>Audiobook page <select id="file-page"></select></label>
           <div id="individual-files" class="actions"></div>
         </fieldset>
       </section>
@@ -477,7 +477,7 @@
             <details class="cover-settings"><summary>Cover settings</summary>
               <div class="cover-fields">
                 <label for="cover-description">Description <small>Optional</small></label>
-                <textarea id="cover-description" rows="3" placeholder="Introduce this project to listeners"></textarea>
+                <textarea id="cover-description" rows="3" placeholder="Introduce this audiobook to listeners"></textarea>
                 <label for="cover-file">Cover image <small>Optional</small></label>
                 <input type="file" id="cover-file" accept="image/png,image/jpeg,image/webp">
                 <div id="cover-current" hidden>
