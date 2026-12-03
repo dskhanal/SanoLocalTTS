@@ -1,3 +1,4 @@
+import { modelRoot } from './model-url.js';
 import { timedWords } from './recording-cuts.js';
 import { env, pipeline } from '@huggingface/transformers';
 import { modelCaches } from './voice-models.js';
@@ -6,7 +7,7 @@ import { configureWasm } from './wasm.js';
 configureWasm(env);
 env.allowLocalModels = true;
 env.allowRemoteModels = false;
-env.localModelPath = new URL(import.meta.env.BASE_URL + 'models/', self.location.origin).href;
+env.localModelPath = modelRoot.href;
 env.useBrowserCache = false;
 let recognizer;
 

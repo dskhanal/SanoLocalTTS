@@ -1,13 +1,15 @@
+import { setupQuizEditor } from './chapter-quiz.js';
+import { setupDeliveryControls } from './delivery-controls.js';
 import { loadSampleProject } from './sample-project.js';
 import { playerPackage, scormPreview } from './scorm-export.js';
 import { captionsFile } from './audio.js';
 import { soundOnly, captionFilename, captionText } from './caption-language.js';
 import { blankScript, scriptLimit } from './script-delivery.js';
 import { importPowerPoint } from './powerpoint-import.js';
-import { chapterSource, chapterTracks, joinChapters, orderedChapters } from './project-chapters.js';
+import { chapterSource, chapterTracks, joinChapters, orderedChapters, replaceChapterNarration, selectNewChapterAudio } from './project-chapters.js';
 import { chapterZip, openProject, projectFile, projectZip, safeName } from './project-file.js';
 
-export function setupProject({ onProjectOpened, snapshot, draftScripts, restore, validateSettings, getVoiceDefaults, stopPlayback }) {
+export function setupProject({ renderChapter, onProjectOpened, snapshot, draftScripts, restore, validateSettings, getVoiceDefaults, stopPlayback }) {
   const $ = id => document.getElementById(id);
   const empty = snapshot();
   function blankPage(title, includeTitle = true) {
@@ -46,6 +48,10 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     $('project-status').hidden = !text;
   }
   function checkpoint() { Object.assign(current(), snapshot()); }
+  function onNewChapterAudio(source) {
+    selectNewChapterAudio(current(), source);
+    scheduleSave();
+  }
   const draftKey = 'sano-local-tts.page-scripts.v1';
   const standaloneKey = 'sano-local-tts.standalone.v1';
   const modeKey = 'sano-local-tts.project-mode.v1';
@@ -214,7 +220,6 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     $('file-page').replaceChildren(...project.pages.map((page, i) => new Option(pageLabel(page, i), i)));
     $('file-page').value = project.activePage;
     drawPageFiles();
-    $('auto-chapter-quiz').checked = project.autoQuiz !== false;
     $('cover-description').value = project.coverDescription || '';
     drawCoverImage();
     $('chapter-gap').value = project.chapterGap ?? 0;
@@ -300,6 +305,7 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
   }
   $('speak-page-title').onchange = updatePromptTitle;
   function draw() {
+    $('edit-quiz').textContent = current().quiz?.length ? 'Edit quiz (' + current().quiz.length + ')' : 'Create quiz';
     $('project-mode').setAttribute('aria-checked', String(expanded));
     $('project-mode-label').textContent = expanded ? 'Audiobook Project on' : 'Audiobook Project off';
     $('project-tools').hidden = $('project-sidebar').hidden = !expanded;
@@ -402,6 +408,89 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     catch (error) { notice(error.message || String(error)); }
     finally { working = false; updateLocks(); }
   }
+  const batchDialog = $('batch-dialog');
+  const batchPages = $('batch-pages');
+  const batchDelivery = setupDeliveryControls($('batch-delivery'), 'batch-', () => {});
+  $('batch-settings-mode').onchange = () => {
+    $('batch-delivery').hidden = $('batch-settings-mode').value !== 'shared';
+  };
+  let batchRunning = false;
+  const selectedChapters = () => [...batchPages.querySelectorAll('input:checked')];
+  function updateBatchSelection() {
+    const count = selectedChapters().length;
+    $('batch-start').disabled = !count || batchRunning;
+    $('batch-start').textContent = 'Generate selected (' + count + ')';
+  }
+  $('batch-open').onclick = () => {
+    checkpoint();
+    $('batch-voice').replaceChildren(...[...$('voice').children].map(group => group.cloneNode(true)));
+    batchDelivery.restore(current().settings);
+    $('batch-breath').value = String(current().settings.breathDb ?? 0);
+    $('batch-settings-mode').value = 'chapter';
+    $('batch-delivery').hidden = true;
+    batchPages.querySelectorAll('label').forEach(label => label.remove());
+    project.pages.forEach((page, index) => {
+      const label = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = index;
+      box.disabled = !page.script.trim() || page.script === blankScript;
+      label.append(box, ' ' + (index + 1) + ' · ' + page.title + (box.disabled ? ' (empty)' : ''));
+      batchPages.append(label);
+    });
+    $('batch-status').textContent = '';
+    updateBatchSelection();
+    batchDialog.showModal();
+  };
+  batchPages.onchange = updateBatchSelection;
+  for (const id of ['batch-all', 'batch-none']) $(id).onclick = () => {
+    for (const box of batchPages.querySelectorAll('input:enabled')) box.checked = id === 'batch-all';
+    updateBatchSelection();
+  };
+  $('batch-close').onclick = () => batchDialog.close();
+  batchDialog.oncancel = event => { if (batchRunning) event.preventDefault(); };
+  $('batch-start').onclick = () => run('Generating chapter narration…', async () => {
+    const selected = selectedChapters();
+    const overrides = $('batch-settings-mode').value === 'shared'
+      ? { ...batchDelivery.settings(), breathDb: Number($('batch-breath').value) }
+      : { voice: $('batch-voice').value };
+    const engine = new Worker(new URL('./synthesis.js', import.meta.url), { type: 'module' });
+    const output = $('batch-status');
+    let completed = 0;
+    const controller = new AbortController();
+    const stop = $('batch-stop');
+    stop.onclick = () => controller.abort();
+    stop.hidden = false;
+    batchRunning = true;
+    const controls = ['batch-pages', 'batch-delivery', 'batch-settings-mode', 'batch-voice', 'batch-close', 'batch-all', 'batch-none', 'batch-start'];
+    controls.forEach(id => { $(id).disabled = true; });
+    try {
+      for (const box of selected) {
+        const page = project.pages[Number(box.value)];
+        output.textContent = 'Generating ' + (completed + 1) + ' of ' + selected.length + ' · ' + page.title;
+        const settings = { ...page.settings, ...overrides };
+        const track = await renderChapter(engine, { ...page, settings }, settings.voice, controller.signal);
+        replaceChapterNarration(page, track, settings.voice);
+        page.settings = settings;
+        if (page === current()) restore(page);
+        scheduleSave();
+        box.checked = false;
+        completed++;
+      }
+      output.textContent = 'Generated narration and captions for ' + completed + (completed === 1 ? ' chapter.' : ' chapters.');
+    } catch (error) {
+      if (controller.signal.aborted) output.textContent = 'Stopped. ' + completed + ' of ' + selected.length + ' chapters completed.';
+      else output.textContent += ' — ' + error.message + '. Completed chapters have been kept.';
+    } finally {
+      engine.terminate();
+      stop.onclick = null;
+      stop.hidden = true;
+      batchRunning = false;
+      controls.forEach(id => { $(id).disabled = false; });
+      updateBatchSelection();
+      notice(output.textContent);
+    }
+  });
   function download(blob, suffix) {
     const link = document.createElement('a');
     link.download = safeName(project.name) + suffix;
@@ -433,10 +522,7 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
       notice('Audiobook ZIP exported.');
     });
   }
-  $('auto-chapter-quiz').onchange = event => {
-    project.autoQuiz = event.target.checked;
-    scheduleSave();
-  };
+  setupQuizEditor(current, draw);
   $('cover-description').oninput = event => { project.coverDescription = event.target.value; scheduleSave(); };
   function drawCoverImage() {
     const image = $('cover-thumbnail');
@@ -646,11 +732,11 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     const entries = await read(catalog.getAll());
     await Promise.all(entries.filter(entry => entry.id !== keepId && entry.name === sample.name).map(async entry => {
       const saved = (await read(projects.get(entry.id)))?.project;
-      if (!saved || (saved.autoQuiz !== false) !== (sample.autoQuiz !== false) || saved.coverImage !== sample.coverImage || saved.coverDescription !== sample.coverDescription ||
+      if (!saved || saved.coverImage !== sample.coverImage || saved.coverDescription !== sample.coverDescription ||
           saved.pages.length !== sample.pages.length) return;
       const matches = saved.pages.every((page, i) => {
         const stock = sample.pages[i];
-        return (!page.chapterImage || page.chapterImage === stock.chapterImage && page.chapterImageAlt === stock.chapterImageAlt) && page.title === stock.title && page.script === stock.script &&
+        return !page.quiz?.length && (!page.chapterImage || page.chapterImage === stock.chapterImage && page.chapterImageAlt === stock.chapterImageAlt) && page.title === stock.title && page.script === stock.script &&
           JSON.stringify(page.conversation) === JSON.stringify(stock.conversation) &&
           JSON.stringify(page.settings) === JSON.stringify(stock.settings) &&
           !page.record && !page.matched && !Object.keys(page.sounds || {}).length &&
@@ -896,5 +982,5 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveDraft(); });
   window.addEventListener('pagehide', saveDraft);
   drawPages();
-  return { clearChapterImage, scheduleSave, setBusy(value) { if (studioBusy && !value) scheduleSave(); studioBusy = value; updateLocks(); } };
+  return { clearChapterImage, onNewChapterAudio, scheduleSave, setBusy(value) { if (studioBusy && !value) scheduleSave(); studioBusy = value; updateLocks(); } };
 }

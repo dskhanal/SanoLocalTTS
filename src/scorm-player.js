@@ -95,7 +95,7 @@
   const preferenceKey = 'sano.chapter-player.appearance';
   try {
     const saved = JSON.parse(localStorage.getItem(preferenceKey));
-    if ([75, 100, 125, 150, 175, 200].includes(saved?.captionPercent)) captionPercent = saved.captionPercent;
+    if (Number.isInteger(saved?.captionPercent) && saved.captionPercent >= 75 && saved.captionPercent <= 200) captionPercent = saved.captionPercent;
     if (saved?.theme === 'light') theme.value = 'light';
     if (/^#[0-9a-f]{6}$/i.test(saved?.color)) color.value = saved.color;
     if (Array.from(spacing.options).some(option => option.value === saved?.spacing)) spacing.value = saved.spacing;
@@ -155,7 +155,22 @@
     el('mode-menu').querySelector('summary').focus();
   }
   el('close-display').onclick = closeDisplay;
-  el('aa').onclick = () => { el('mode-menu').open = true; el('caption-smaller').focus(); };
+  function toggleFontPanel(open) {
+    el('font-panel').hidden = !open;
+    el('aa').setAttribute('aria-expanded', String(open));
+    if (open) el('font-slider').focus();
+  }
+  el('aa').onclick = () => toggleFontPanel(el('font-panel').hidden);
+  document.addEventListener('click', event => {
+    if (!el('font-panel').hidden && !event.target.closest('.font-tool')) toggleFontPanel(false);
+  });
+  el('font-panel').onkeydown = event => {
+    if (event.key === 'Escape') {
+      toggleFontPanel(false);
+      el('aa').focus();
+    }
+  };
+  el('font-slider').oninput = event => resizeCaption(Number(event.target.value) - captionPercent);
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && el('mode-menu').open) closeDisplay(); });
   appearance();
   theme.onchange = color.onchange = highlight.onchange = highlightColor.onchange = saveAppearance;
@@ -600,30 +615,36 @@
   const quizDialog = el('chapter-quiz');
   let quizChapter = -1;
   function openQuiz(index) {
-    const quiz = lesson.chapters[index]?.quiz;
-    if (skipQuizzes.checked || !quiz || quizChapter === index || quizDialog.open || el('cover').hidden === false) return false;
+    const questions = lesson.chapters[index]?.quiz;
+    if (skipQuizzes.checked || !questions?.length || quizChapter === index || quizDialog.open || el('cover').hidden === false) return false;
     quizChapter = index;
     cancelIntro();
     audio.pause();
-    el('quiz-question').textContent = quiz.question;
-    el('quiz-feedback').textContent = '';
-    quizDialog.returnValue = '';
-    el('quiz-replay').hidden = true;
-    el('quiz-continue').value = 'skip';
-    el('quiz-continue').textContent = 'Skip quiz';
-    el('quiz-options').replaceChildren(...quiz.choices.map((choice, i) => {
-      const button = document.createElement('button');
-      button.textContent = choice;
-      button.onclick = () => {
-        el('quiz-feedback').textContent = i === quiz.correct ? 'Correct.' : 'The answer is “' + quiz.choices[quiz.correct] + '”';
-        for (const option of el('quiz-options').children) option.disabled = true;
+    function showQuestion(position) {
+      const quiz = questions[position];
+      el('quiz-continue').onclick = () => quizDialog.close(el('quiz-continue').value);
+      el('quiz-title').textContent = questions.length > 1 ? 'Quiz · ' + (position + 1) + ' of ' + questions.length : 'Quiz';
+      el('quiz-question').textContent = quiz.question;
+      el('quiz-feedback').textContent = '';
+      quizDialog.returnValue = '';
+      el('quiz-replay').hidden = true;
+      el('quiz-continue').value = 'skip';
+      el('quiz-continue').textContent = 'Skip quiz';
+      renderQuizAnswers(el('quiz-options'), quiz, message => {
+        el('quiz-feedback').textContent = message;
+        if (position + 1 < questions.length) {
+          el('quiz-continue').textContent = 'Next question';
+          el('quiz-continue').onclick = () => showQuestion(position + 1);
+          el('quiz-continue').focus();
+          return;
+        }
         el('quiz-continue').textContent = index + 1 < count ? 'Next chapter' : 'Finish';
         el('quiz-continue').value = index + 1 < count ? 'next' : 'finish';
         el('quiz-replay').hidden = false;
         el('quiz-continue').focus();
-      };
-      return button;
-    }));
+      });
+    }
+    showQuestion(0);
     quizDialog.onclose = () => {
       if (quizDialog.returnValue === 'replay') {
         quizChapter = -1;
@@ -684,7 +705,7 @@
       const chapter = lesson.chapters[i];
       el('heading').textContent = chapter.title;
       const art = el('chapter-image');
-      el('open-chapter-image').hidden = !chapter.image;
+      el('chapter-figure').hidden = !chapter.image;
       art.alt = chapter.imageAlt || '';
       if (chapter.image) art.src = chapter.image;
       else art.removeAttribute('src');
@@ -732,7 +753,9 @@
     captionPercent = Math.max(75, Math.min(200, captionPercent + delta));
     el('caption').style.fontSize = captionPercent + '%';
     el('script').style.fontSize = (1.125 * captionPercent / 100) + 'rem';
-    el('caption-size').value = captionPercent + '%';
+    el('caption-size').value = el('font-percent').value = captionPercent + '%';
+    el('font-slider').value = captionPercent;
+    el('font-slider').setAttribute('aria-valuetext', captionPercent + ' percent');
     el('caption-smaller').disabled = captionPercent === 75;
     el('caption-larger').disabled = captionPercent === 200;
     if (delta) saveAppearance();
@@ -750,8 +773,7 @@
     el('image-options').hidden = !imageMode;
     const description = lesson.chapters[current]?.imageAlt || '';
     el('image-description').textContent = description;
-    el('image-description').hidden = textMode !== 'alt' || !description;
-    el('reading').hidden = textMode === 'alt';
+    el('image-description').hidden = !hasImage || !description;
     el('script').hidden = textMode !== 'script';
     el('caption-area').hidden = textMode !== 'caption';
     for (const view of ['caption', 'script', 'image']) {

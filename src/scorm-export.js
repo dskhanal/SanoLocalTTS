@@ -1,4 +1,3 @@
-import { makeChapterQuizzes } from './chapter-quiz.js';
 import { measureWords, alignCue } from './player-timing.js';
 import { chapterSource, orderedChapters, joinChapters } from './project-chapters.js';
 import { createArchive } from './project-file.js';
@@ -6,6 +5,7 @@ import { displayText } from './pronunciation.js';
 import { captionsFile } from './audio.js';
 import playerHtml from './scorm-player.html?raw';
 import playerJs from './scorm-player.js?raw';
+import quizAnswersJs from './quiz-answers.js?raw';
 
 async function playerAssets(project, preview = false) {
   const { wav, cues, timeline } = await joinChapters(project);
@@ -17,10 +17,6 @@ async function playerAssets(project, preview = false) {
       .replace(/[{}]/g, '')
       .split('\n').map(line => line.trim().replace(/[ \t]+/g, ' ').replace(/ +([,.!?;:])/g, '$1')).join('\n')
   }));
-  if (project.autoQuiz !== false) {
-    const quizzes = makeChapterQuizzes(chapters);
-    chapters.forEach((chapter, i) => { chapter.quiz = quizzes[i]; });
-  }
   if (project.playerTiming !== false) {
     const pages = orderedChapters(project).filter(page => chapterSource(page, project.skipEmptyChapters) !== 'skip');
     for (const [index, page] of pages.entries()) {
@@ -41,7 +37,7 @@ async function playerAssets(project, preview = false) {
   const lesson = { startWithCaptionedImage: project.startWithCaptionedImage === true, coverImage: project.coverImage, description: project.coverDescription, title: project.name, chapters, cues, preview };
   return {
     'lesson.js': new Blob(['const lesson = ', JSON.stringify(lesson), ';'], { type: 'text/javascript' }),
-    'player.js': new Blob([playerJs], { type: 'text/javascript' }),
+    'player.js': new Blob([quizAnswersJs.replace('export default function', 'function'), '\n', playerJs], { type: 'text/javascript' }),
     'script.txt': new Blob([[project.name, ...chapters.map((chapter, index) =>
       (index + 1) + '. ' + chapter.title + '\n\n' + chapter.text.trim()
     )].join('\n\n') + '\n'], { type: 'text/plain;charset=utf-8' }),

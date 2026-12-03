@@ -4,7 +4,7 @@ import { decodeMono, wavBlob, waveform, clock } from './audio.js';
 import { expressionControls } from './expression.js';
 import { icon } from './icons.js';
 
-export function setupRecorder({ publish, lockCapture, review, onBusy }) {
+export function setupRecorder({ publish, onNewTake, lockCapture, review, onBusy }) {
   const $ = id => document.getElementById(id);
   const button = $('record-button');
   const recognize = $('recognize');
@@ -253,6 +253,7 @@ export function setupRecorder({ publish, lockCapture, review, onBusy }) {
       expression.reset();
       $('record-time').textContent = clock(lastTake.duration);
       publishSource();
+      onNewTake();
       await transcribe();
     } catch (error) {
       state('idle');

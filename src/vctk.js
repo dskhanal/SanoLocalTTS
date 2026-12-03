@@ -1,3 +1,4 @@
+import { modelRoot } from './model-url.js';
 import { env, InferenceSession, Tensor } from 'onnxruntime-web/webgpu';
 import { phonemize } from 'phonemizer';
 import { fitDuration } from './voice-effects.js';
@@ -56,7 +57,7 @@ async function tokenize(text, vocabulary, dictionary) {
 export async function loadVctkEngine(wasmPaths) {
   env.wasm.numThreads = 1;
   env.wasm.wasmPaths = wasmPaths;
-  const base = new URL(import.meta.env.BASE_URL + 'models/' + vctkDirectory + '/', self.location.origin);
+  const base = new URL(vctkDirectory + '/', modelRoot);
   const cache = await globalThis.caches?.open(modelCaches.vctk).catch(() => undefined);
   const [tokens, dictionary, model] = await Promise.all([
     fetchVoiceAsset(new URL('tokens.json', base), cache).then(r => r.json()),

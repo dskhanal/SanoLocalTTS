@@ -11,7 +11,7 @@ export function setupDeliveryControls(container, prefix, onChange) {
   container.prepend(template);
   const control = id => document.getElementById(prefix + id);
   const expression = expressionControls(control('tts-expression'), () => {});
-  const effects = spaceControls(container.querySelector('.space-controls'), prefix ? ' for replacement voice' : ' for narration');
+  const effects = spaceControls(container.querySelector('.space-controls'), prefix === 'batch-' ? ' for chapter narration' : prefix ? ' for replacement voice' : ' for narration');
   let seed = 0;
 
   function settings() {

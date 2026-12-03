@@ -5,6 +5,22 @@ import { resample } from './resample.js';
 
 export const chapterTracks = { voice: 'Narration', dialogue: 'Dialogue', record: 'Recording', matched: 'Matched voiceover' };
 
+export function selectNewChapterAudio(page, source) {
+  // Skipping is an explicit choice to leave the whole chapter out of a book.
+  if (page.chapterTrack !== 'skip') page.chapterTrack = source;
+}
+
+export function replaceChapterNarration(page, track, voice) {
+  page.voice = track;
+  page.settings.voice = voice;
+  page.dialogue = null;
+  page.record = null;
+  page.matched = null;
+  page.recorder = { ...page.recorder, original: null, editSource: null, appliedStyle: 'Neutral', appliedEffects: undefined };
+  page.source = page.mode = 'voice';
+  selectNewChapterAudio(page, 'voice');
+}
+
 export function orderedChapters(project) {
   if (!project.pages.some(page => Number.isInteger(page.chapterOrder))) return project.pages;
   return [...project.pages].sort((a, b) => (a.chapterOrder ?? Infinity) - (b.chapterOrder ?? Infinity));
@@ -81,7 +97,7 @@ export async function joinChapters(project) {
     const text = chapter.source === 'dialogue' ? chapter.page.conversation.script :
       chapter.source === 'record' || chapter.source === 'matched' ? chapter.cues.map(cue => captionText(cue, chapter.language)).join('\n') : chapter.page.script;
     const bodyStart = scriptStart(chapter.page[chapter.source], chapter.page.settings.speakPageTitle ? chapter.page.title : '');
-    timeline.push({ scriptStart: bodyStart ? time(bodyStart) : undefined, title: chapter.page.title, image: chapter.page.chapterImage, imageAlt: chapter.page.chapterImageAlt, start: offset / outputRate, end: (offset + length) / outputRate, text });
+    timeline.push({ quiz: chapter.page.quiz?.length ? chapter.page.quiz : undefined, scriptStart: bodyStart ? time(bodyStart) : undefined, title: chapter.page.title, image: chapter.page.chapterImage, imageAlt: chapter.page.chapterImageAlt, start: offset / outputRate, end: (offset + length) / outputRate, text });
     for (const cue of chapter.cues) {
       if (soundOnly(cue, chapter.language)) continue;
       cues.push({ start: time(cue.start), end: time(cue.end), text: captionText(cue, chapter.language) });

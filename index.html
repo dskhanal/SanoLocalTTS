@@ -32,7 +32,7 @@
         <div class="actions"><button id="new-project" class="secondary">New</button>
           <button id="open-project" class="secondary" aria-haspopup="dialog">Open</button>
           <button id="import-pptx" class="secondary" aria-haspopup="dialog">Import PowerPoint</button>
-          <button id="save-project-only" class="secondary">Save</button><button id="save-project" class="secondary">Save and Close</button><button aria-controls="downloads-page" id="download-package" class="secondary"><i data-icon="download"></i>Download / Publish</button></div>
+          <button id="save-project-only" class="secondary">Save</button><button id="save-project" class="secondary">Save and Close</button><button type="button" id="batch-open" class="secondary" aria-haspopup="dialog" aria-controls="batch-dialog">Generate Narration</button><button aria-controls="downloads-page" id="download-package" class="secondary"><i data-icon="download"></i>Download / Publish</button></div>
       </div>
     </fieldset>
     <dialog id="reset-dialog" aria-labelledby="reset-title" aria-describedby="reset-description">
@@ -72,6 +72,44 @@
         <div class="actions"><button class="primary" id="pptx-submit">Import slides</button></div>
       </form>
     </dialog>
+    <dialog id="quiz-editor" aria-labelledby="quiz-editor-heading">
+      <form id="quiz-form"><h2 id="quiz-editor-heading">Quiz module</h2>
+        <div id="quiz-questions"></div><button type="button" class="secondary" id="add-question">Add question</button>
+        <div class="actions"><button class="primary">Save quiz</button><button class="secondary" type="button" id="preview-quiz">Preview quiz</button><button class="subtle" type="button" id="cancel-quiz">Cancel</button></div>
+      </form>
+    </dialog>
+    <dialog id="quiz-preview" aria-labelledby="quiz-preview-heading">
+      <h2 id="quiz-preview-heading">Quiz preview</h2>
+      <p id="quiz-preview-progress"></p><h3 id="quiz-preview-question" tabindex="-1"></h3>
+      <div id="quiz-preview-answers"></div><p id="quiz-preview-feedback" role="status"></p>
+      <div class="actions"><button type="button" class="primary" id="quiz-preview-next">Next question</button>
+      <button type="button" class="secondary" id="quiz-preview-close">Back to editor</button></div>
+    </dialog>
+    <dialog id="batch-dialog" aria-labelledby="batch-heading">
+      <h2 id="batch-heading">Generate Narration</h2>
+      <label>Shared voice<select id="batch-voice"></select></label>
+      <label>Audio settings<select id="batch-settings-mode"><option value="chapter">Keep each chapter’s settings</option><option value="shared">Use shared audio settings</option></select></label>
+      <fieldset id="batch-delivery" hidden><legend>Shared audio settings</legend>          <details class="audio-settings">
+            <summary>Audio effects</summary>
+            <div class="space-controls">
+              <label title="Soften breaths at sentence and script endings">Soften breaths filter
+                <select id="batch-breath">
+                  <option value="0">Off</option><option value="6">Light · 6 dB</option>
+                  <option value="12">Medium · 12 dB</option><option value="18">Strong · 18 dB</option>
+                </select>
+              </label>
+            </div>
+          </details></fieldset>
+      <p>When a chapter finishes, its new narration and captions replace all previous audio and captions for that chapter.</p>
+      <button class="subtle" id="batch-all">Select all</button>
+      <button class="subtle" id="batch-none">Clear all</button>
+      <fieldset id="batch-pages"><legend>Chapters</legend></fieldset>
+      <div class="batch-progress"><p role="status" id="batch-status"></p>
+        <button type="button" class="subtle" id="batch-stop" hidden>Stop Generating</button>
+      </div>
+      <div class="actions"><button class="primary" id="batch-start">Generate selected</button>
+      <button class="secondary" id="batch-close">Close</button></div>
+    </dialog>
     <div id="project-workspace">
     <fieldset class="card project-tools" id="project-sidebar" aria-label="Page navigation and settings" hidden>
       <nav aria-label="Audiobook pages" class="project-browser">
@@ -94,7 +132,7 @@
             <label>Image description<input id="chapter-image-alt" maxlength="500"></label>
             <button type="button" class="subtle" id="remove-chapter-image">Remove image</button></div>
         </details>
-        <div class="actions"><button id="add-page" class="secondary">Add page</button><button id="move-before" class="subtle">Move earlier</button><button id="move-after" class="subtle">Move later</button><button id="remove-page" class="subtle">Remove page</button></div>
+        <div class="actions"><button id="edit-quiz" type="button" class="secondary">Create quiz</button><button id="add-page" class="secondary">Add page</button><button id="move-before" class="subtle">Move earlier</button><button id="move-after" class="subtle">Move later</button><button id="remove-page" class="subtle">Remove page</button></div>
       </div>
     </fieldset>
     <div class="project-content">
@@ -458,7 +496,7 @@
       </section>
       </div>
       <section class="card chapter-package"><h2><i data-icon="wave"></i>Chapters</h2>
-        <p>Combine the selected pages into one continuous WAV and one synchronized caption file, in the order shown below.</p>
+        <p>The newest recording or generated take is selected for each chapter. Use <strong>Chapter list and order</strong> to choose a different track or skip a chapter. Skipped chapters stay skipped until you select a track.</p>
         <fieldset id="chapter-controls" aria-label="Continuous voiceover settings">
           <div class="chapter-list-toolbar">
             <button type="button" id="toggle-chapter-list" aria-expanded="false" aria-controls="chapter-list">Chapter list and order</button>
@@ -475,7 +513,6 @@
           <section class="scorm-actions" aria-labelledby="player-package-heading">
             <h3 id="player-package-heading">Chapter player</h3>
             <p>Import the SCORM 1.2 ZIP into your LMS, or extract the web ZIP and open <code>index.html</code> in a browser.</p>
-            <label><input id="auto-chapter-quiz" type="checkbox" checked> Automatically show a quiz after each chapter</label>
             <details class="cover-settings"><summary>Cover settings</summary>
               <div class="cover-fields">
                 <label for="cover-description">Description <small>Optional</small></label>

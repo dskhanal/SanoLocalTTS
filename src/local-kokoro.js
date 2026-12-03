@@ -1,3 +1,4 @@
+import { modelRoot } from './model-url.js';
 import { KokoroTTS } from 'kokoro-js';
 import { RawAudio, Tensor } from '@huggingface/transformers';
 import { fetchVoiceAsset } from './voice-asset.js';
@@ -10,9 +11,9 @@ export class LocalKokoro extends KokoroTTS {
 
   async generate_from_ids(inputIds, { voice, speed }) {
     if (!this.profiles.has(voice)) {
-      const path = import.meta.env.BASE_URL + 'models/' + kokoroDirectory + '/voices/' + voice + '.bin';
+      const path = kokoroDirectory + '/voices/' + voice + '.bin';
       const cache = await globalThis.caches?.open(modelCaches.profiles).catch(() => undefined);
-      const response = await fetchVoiceAsset(new URL(path, self.location.origin), cache);
+      const response = await fetchVoiceAsset(new URL(path, modelRoot), cache);
       this.profiles.set(voice, new Float32Array(await response.arrayBuffer()));
     }
     // The profile supplies a 256-value style for each unpadded token count.

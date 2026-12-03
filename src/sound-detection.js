@@ -1,3 +1,4 @@
+import { modelRoot } from './model-url.js';
 import { env, InferenceSession, Tensor } from 'onnxruntime-web/webgpu';
 import { fetchVoiceAsset } from './voice-asset.js';
 import { modelCaches, soundDirectory } from './voice-models.js';
@@ -10,7 +11,7 @@ let model;
 async function load(wasmPaths) {
   env.wasm.numThreads = 1;
   env.wasm.wasmPaths = wasmPaths;
-  const base = new URL(import.meta.env.BASE_URL + 'models/' + soundDirectory + '/', self.location.origin);
+  const base = new URL(soundDirectory + '/', modelRoot);
   const cache = await globalThis.caches?.open(modelCaches.whisper).catch(() => undefined);
   const [bytes, csv] = await Promise.all([
     fetchVoiceAsset(new URL('yamnet.onnx', base), cache).then(r => r.arrayBuffer()),

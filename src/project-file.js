@@ -1,3 +1,4 @@
+import { validQuiz } from './chapter-quiz.js';
 import { genericSoundItems } from './recording-cuts.js';
 import { chapterTracks, joinChapters } from './project-chapters.js';
 import { Zip, ZipPassThrough } from 'fflate';
@@ -46,7 +47,7 @@ export async function projectFile(project) {
     sounds: Object.fromEntries(Object.entries(page.sounds ?? {}).map(([name, clip]) => [name, trackRef(clip)])),
     recorder: { ...page.recorder, editSource: recordRef(page.recorder.editSource), original: trackRef(page.recorder.original) }
   }));
-  const header = JSON.stringify({ format, version, coverImage: project.coverImage, coverDescription: project.coverDescription, playerTiming: project.playerTiming, autoQuiz: project.autoQuiz, startWithCaptionedImage: project.startWithCaptionedImage, name: project.name, activePage: project.activePage, skipEmptyChapters: project.skipEmptyChapters, chapterGap: project.chapterGap, chapterFormat: project.chapterFormat, pages });
+  const header = JSON.stringify({ format, version, coverImage: project.coverImage, coverDescription: project.coverDescription, playerTiming: project.playerTiming, startWithCaptionedImage: project.startWithCaptionedImage, name: project.name, activePage: project.activePage, skipEmptyChapters: project.skipEmptyChapters, chapterGap: project.chapterGap, chapterFormat: project.chapterFormat, pages });
   const parts = [header.slice(0, -1), ',"audio":['];
   let separator = '';
   for (const blob of blobs.keys()) {
@@ -253,7 +254,8 @@ export async function openProject(file, validateSettings) {
       const script = data.version === 1 ? withDefaultPauses(p.script) : p.script;
       check(p.chapterTrack === undefined || p.chapterTrack === 'skip' || Object.hasOwn(chapterTracks, p.chapterTrack), 'Invalid chapter audio selection.');
       check(p.chapterImage == null || p.chapterImage === '' || (typeof p.chapterImage === 'string' && /^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/]+=*$/i.test(p.chapterImage)), 'Invalid chapter image.');
-      return { title: p.title, chapterImage: p.chapterImage || undefined, chapterImageAlt: typeof p.chapterImageAlt === 'string' ? p.chapterImageAlt : '', chapterOrder: Number.isSafeInteger(p.chapterOrder) ? p.chapterOrder : undefined, chapterTrack: p.chapterTrack, script, sounds, soundMixes, settings: p.settings, mode: p.mode, source: p.source, voice, record, matched, matchVoice, matchSettings: p.matchSettings ?? null, dialogue, conversation: conversation ?? { theme: defaultDialogueTheme, script: blankScript, speakers: {} },
+      check(p.quiz === undefined || validQuiz(p.quiz), 'Invalid chapter quiz.');
+      return { quiz: p.quiz, title: p.title, chapterImage: p.chapterImage || undefined, chapterImageAlt: typeof p.chapterImageAlt === 'string' ? p.chapterImageAlt : '', chapterOrder: Number.isSafeInteger(p.chapterOrder) ? p.chapterOrder : undefined, chapterTrack: p.chapterTrack, script, sounds, soundMixes, settings: p.settings, mode: p.mode, source: p.source, voice, record, matched, matchVoice, matchSettings: p.matchSettings ?? null, dialogue, conversation: conversation ?? { theme: defaultDialogueTheme, script: blankScript, speakers: {} },
         recorder: { editSource, expression: p.recorder.expression, appliedStyle: p.recorder.appliedStyle, appliedEffects: p.recorder.appliedEffects, original } };
     } catch (error) { throw new Error('Page ' + (index + 1) + ' — ' + error.message); }
   });
@@ -264,7 +266,7 @@ export async function openProject(file, validateSettings) {
       if (strength && page[source]) page[source] = await setSpeechBreaths(page[source], strength);
     }
   }
-  return { coverImage: data.coverImage, coverDescription: data.coverDescription, playerTiming: data.playerTiming, autoQuiz: data.autoQuiz !== false, startWithCaptionedImage: data.startWithCaptionedImage === true || undefined, name: data.name, activePage: data.activePage, skipEmptyChapters: data.skipEmptyChapters !== false, chapterGap: data.chapterGap, chapterFormat: data.chapterFormat, pages };
+  return { coverImage: data.coverImage, coverDescription: data.coverDescription, playerTiming: data.playerTiming, startWithCaptionedImage: data.startWithCaptionedImage === true || undefined, name: data.name, activePage: data.activePage, skipEmptyChapters: data.skipEmptyChapters !== false, chapterGap: data.chapterGap, chapterFormat: data.chapterFormat, pages };
 }
 
 export function createArchive() {

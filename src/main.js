@@ -255,6 +255,7 @@ function estimateRecording(track) {
 $('match-estimate').onclick = () => estimateRecording(tracks.record);
 
 const recorder = setupRecorder({
+  onNewTake() { projectUI.onNewChapterAudio('record'); },
   onBusy(value) { recorderBusy = value; $('match-preview').disabled = $('match-generate').disabled = value || Boolean(estimateWorker); projectUI?.setBusy(busy || recorderBusy || soundBusy); },
   publish(track) {
     if (track !== tracks.record && matchedTrack) showMatched(null);
@@ -818,6 +819,7 @@ function generate(preview, previewSpeaker, line, adjustBreaths = false) {
         }
         if (matching) {
           showMatched({ ...data, name: adjustBreaths ? track.name : fileName + '-' + $('match-voice').value + '-matched' });
+          if (!adjustBreaths) projectUI.onNewChapterAudio('matched');
           if (playhead) matchedPlayer.currentTime = playhead;
           generating(false);
           status(adjustBreaths ? 'Replacement voice breath setting applied.' : 'Matched voiceover ready.');
@@ -830,6 +832,7 @@ function generate(preview, previewSpeaker, line, adjustBreaths = false) {
           if ($('line-preview-slot').contains(previewPlayer)) clearPreview();
         }
         tracks[source] = data.duration ? { ...data, name: line || adjustBreaths ? track.name : name } : null;
+        if (tracks[source] && !adjustBreaths && line?.operation !== 'remove') projectUI.onNewChapterAudio(source);
         if (line?.scriptAfter !== undefined) {
           dialogueText.value = line.scriptAfter;
           dialogueText.setSelectionRange(line.caret, line.caret);
@@ -1140,6 +1143,18 @@ updateEstimates();
 
 projectUI = setupProject({
   onProjectOpened() { if (!$('dialogue-panel').hidden) labelProjectDialogue(); },
+  renderChapter(engine, page, voice, signal) {
+    return new Promise((resolve, reject) => {
+      signal.onabort = () => reject(signal.reason);
+      engine.onerror = event => reject(new Error(event.message || 'Voice engine failed.'));
+      engine.onmessage = ({ data }) => {
+        if (data.type === 'error') reject(new Error(data.message));
+        if (data.type === 'ready') resolve({ ...data, name: 'sano-local-tts-' + voiceName(voice) + '-narration' });
+      };
+      engine.postMessage({ ...renderSettings(page.settings), voice, sounds: page.sounds, soundMixes: page.soundMixes,
+        text: narrationText(page.script), pageTitle: page.settings.speakPageTitle ? page.title.trim() : '' });
+    });
+  },
   snapshot: snapshotPage, restore: restorePage, validateSettings: validPageSettings,
   draftScripts() {
     const mode = document.querySelector('[data-mode][aria-pressed=true]').dataset.mode;

@@ -1,8 +1,9 @@
+import { modelRoot } from './model-url.js';
 import sizes from 'virtual:studio-model-sizes';
 import { kokoroDirectory, piperDirectory, vctkDirectory, soundDirectory, ampixaDirectory, ampixaAssets, modelCaches } from './voice-models.js';
 import { voices, voiceName } from './voices.js';
 
-const base = new URL(import.meta.env.BASE_URL + 'models/', location.origin);
+const base = modelRoot;
 
 function files(group, directory, names) {
   return names.map(name => {

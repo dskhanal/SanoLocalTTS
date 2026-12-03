@@ -1,10 +1,11 @@
+import { modelRoot } from './model-url.js';
 import { env, InferenceSession, Tensor } from 'onnxruntime-web/webgpu';
 import { fetchVoiceAsset } from './voice-asset.js';
 import { phonemize } from 'phonemizer';
 import { australianVoices } from './australian-voices.js';
 import { piperDirectory, modelCaches } from './voice-models.js';
 
-const modelUrl = new URL(import.meta.env.BASE_URL + 'models/' + piperDirectory + '/en_AU-librivox-medium.onnx', self.location.origin).href;
+const modelUrl = new URL(piperDirectory + '/en_AU-librivox-medium.onnx', modelRoot).href;
 
 async function phonemeIds(text, config) {
   const map = config.phoneme_id_map;

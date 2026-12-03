@@ -1,3 +1,4 @@
+import { modelRoot } from './model-url.js';
 import { AutoTokenizer, StyleTextToSpeech2Model, env } from '@huggingface/transformers';
 import { LocalKokoro } from './local-kokoro.js';
 import { kokoroDirectory } from './voice-models.js';
@@ -10,7 +11,7 @@ import { narrationPlan } from './script-delivery.js';
 
 env.allowLocalModels = true;
 env.allowRemoteModels = false;
-env.localModelPath = new URL(import.meta.env.BASE_URL + 'models/', self.location.origin).href;
+env.localModelPath = modelRoot.href;
 configureWasm(env);
 let kokoroEngine;
 let ampixaEngine;

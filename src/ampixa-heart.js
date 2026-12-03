@@ -1,9 +1,10 @@
+import { modelRoot } from './model-url.js';
 import { ampixaDirectory, modelCaches } from './voice-models.js';
 import { fetchVoiceAsset } from './voice-asset.js';
 import { fitDuration } from './voice-effects.js';
 
 export async function loadAmpixaHeart() {
-  const base = new URL(import.meta.env.BASE_URL + 'models/' + ampixaDirectory + '/', self.location.origin);
+  const base = new URL(ampixaDirectory + '/', modelRoot);
   const cache = await globalThis.caches?.open(modelCaches.ampixa).catch(() => undefined);
   const bytes = async name => (await fetchVoiceAsset(new URL(name, base), cache)).arrayBuffer();
   const moduleAt = async name => (await import(/* @vite-ignore */ new URL(name, base).href)).default;
