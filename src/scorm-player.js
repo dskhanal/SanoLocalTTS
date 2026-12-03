@@ -166,7 +166,9 @@
     const words = title.trim().split(/\s+/);
     return words.length > 6 ? words.slice(0, 6).join(' ') : title;
   }
+  let quizSeek = false;
   function seekAudio(time) {
+    quizSeek = true;
     reporter?.seek(time);
     audio.currentTime = time;
   }
@@ -378,6 +380,12 @@
   const lessonKey = JSON.stringify([lesson.title, lesson.chapters.map(c => [c.title, c.end])]);
   const learnerScope = connected ? JSON.stringify(api.LMSGetValue('cmi.core.student_id')) + '.' : '';
   const progressKey = 'sano.played.' + learnerScope + lessonKey;
+  const skipQuizzes = el('skip-quizzes');
+  const quizPreferenceKey = progressKey + '.skipQuizzes';
+  try { skipQuizzes.checked = localStorage.getItem(quizPreferenceKey) === 'true'; } catch {}
+  skipQuizzes.onchange = () => {
+    try { localStorage.setItem(quizPreferenceKey, String(skipQuizzes.checked)); } catch {}
+  };
   const skipTitleKey = progressKey + '.skipTitles';
   const skipButton = el('skip-title');
   let skipTitles = false;
@@ -588,7 +596,38 @@
     if (!solo && start >= 0) caption.children[start / 3]?.classList.add('spoken');
     lastStart = start;
   }
+  const quizDialog = el('chapter-quiz');
+  let quizChapter = -1;
+  function openQuiz(index) {
+    const quiz = lesson.chapters[index]?.quiz;
+    if (skipQuizzes.checked || !quiz || quizChapter === index || quizDialog.open || el('cover').hidden === false) return false;
+    quizChapter = index;
+    cancelIntro();
+    audio.pause();
+    el('quiz-question').textContent = quiz.question;
+    el('quiz-feedback').textContent = '';
+    el('quiz-continue').textContent = 'Skip quiz';
+    el('quiz-options').replaceChildren(...quiz.choices.map((choice, i) => {
+      const button = document.createElement('button');
+      button.textContent = choice;
+      button.onclick = () => {
+        el('quiz-feedback').textContent = i === quiz.correct ? 'Correct.' : 'The answer is “' + quiz.choices[quiz.correct] + '”';
+        for (const option of el('quiz-options').children) option.disabled = true;
+        el('quiz-continue').textContent = index + 1 < count ? 'Next chapter' : 'Finish';
+        el('quiz-continue').focus();
+      };
+      return button;
+    }));
+    quizDialog.showModal();
+    return true;
+  }
+  el('quiz-continue').onclick = () => quizDialog.close();
+  quizDialog.onclose = () => {
+    if (quizChapter + 1 < count) playChapter(lesson.chapters[quizChapter + 1]);
+    else el('title').click();
+  };
   function render() {
+    if (quizDialog.open) return;
     const time = audio.currentTime;
     el('elapsed').textContent = clock(time);
     el('rewind-five').disabled = !Number.isFinite(audio.duration) || time <= 0;
@@ -602,6 +641,10 @@
     }
     let i = 0;
     while (i + 1 < lesson.chapters.length && lesson.chapters[i + 1].start <= time) i++;
+    const explicitSeek = quizSeek || audio.seeking;
+    quizSeek = false;
+    if (!explicitSeek && !audio.paused && current >= 0 && current < count - 1 &&
+        time >= lesson.chapters[current].end && openQuiz(current)) return;
     const activeChapter = lesson.chapters[i];
     if (skipTitles && !audio.paused && !audio.seeking && time < activeChapter.scriptStart) {
       seekAudio(activeChapter.scriptStart);
@@ -614,6 +657,7 @@
       cancelIntro();
       reporter?.chapter(i);
       current = i;
+      quizChapter = -1;
       updateProgress();
       el('sidebar-back').disabled = el('back').disabled = i === 0;
       el('sidebar-next').disabled = el('next').disabled = i === lesson.chapters.length - 1;
@@ -716,6 +760,7 @@
     render();
   };
   audio.onended = () => {
+    openQuiz(count - 1);
     reporter?.checkpointPass();
     const percent = updateProgress(true);
     if (!connected || percent < 100) return;

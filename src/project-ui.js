@@ -10,16 +10,17 @@ import { chapterZip, openProject, projectFile, projectZip, safeName } from './pr
 export function setupProject({ onProjectOpened, snapshot, draftScripts, restore, validateSettings, getVoiceDefaults, stopPlayback }) {
   const $ = id => document.getElementById(id);
   const empty = snapshot();
-  function blankPage(title) {
+  function blankPage(title, includeTitle = true) {
     const page = structuredClone(empty);
     Object.assign(page.settings, structuredClone(getVoiceDefaults()));
+    page.settings.speakPageTitle = includeTitle;
     page.matchVoice = page.settings.voice;
     return { ...page, title };
   }
-  const newWorkspace = () => ({ name: 'Untitled audiobook', pages: [blankPage('Page 1')], activePage: 0 });
-  let standalone = newWorkspace();
+  const newWorkspace = includeTitle => ({ name: 'Untitled audiobook', pages: [blankPage('Page 1', includeTitle)], activePage: 0 });
+  let standalone = newWorkspace(false);
   standalone.pages[0].mode = standalone.pages[0].source = 'record';
-  let editorProject = newWorkspace();
+  let editorProject = newWorkspace(true);
   let project = standalone;
   const newId = () => globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
   let projectId = newId();
@@ -59,7 +60,8 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     const pages = project.pages.map((page, index) => {
       const { script, dialogue, mode, source } = index === project.activePage ? currentDraft :
         { script: page.script, dialogue: page.conversation.script, mode: page.mode, source: page.source };
-      return { title: page.title, script, dialogue: dialogue !== script ? dialogue : undefined, mode, source };
+      const speakPageTitle = index === project.activePage ? $('speak-page-title').checked : page.settings.speakPageTitle;
+      return { title: page.title, speakPageTitle, script, dialogue: dialogue !== script ? dialogue : undefined, mode, source };
     });
     const draft = JSON.stringify({ name: project.name, activePage: project.activePage, expanded: savedExpanded, pages });
     if (!dirty || initializing) return;
@@ -357,6 +359,7 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
     await saveDraft();
     if (copyWork) {
       editorProject = structuredClone(standalone);
+      for (const page of editorProject.pages) page.settings.speakPageTitle = true;
       projectId = newId();
     }
     switchWorkspace();
@@ -564,7 +567,7 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
   };
   function hasWork() {
     return project.pages.length > 1 || !['Untitled audiobook', 'Untitled project'].includes(project.name) || current().title !== 'Page 1' ||
-      Object.keys(current().sounds ?? {}).length > 0 || Object.keys(current().soundMixes ?? {}).length > 0 || current().conversation.theme !== empty.conversation.theme || (current().conversation.breathDb ?? 0) !== 0 || current().script !== empty.script || current().conversation.script !== empty.conversation.script || current().dialogue || current().voice || current().record || JSON.stringify(current().settings) !== JSON.stringify(blankPage('Page 1').settings);
+      Object.keys(current().sounds ?? {}).length > 0 || Object.keys(current().soundMixes ?? {}).length > 0 || current().conversation.theme !== empty.conversation.theme || (current().conversation.breathDb ?? 0) !== 0 || current().script !== empty.script || current().conversation.script !== empty.conversation.script || current().dialogue || current().voice || current().record || JSON.stringify(current().settings) !== JSON.stringify(blankPage('Page 1', expanded).settings);
   }
   async function keepCurrent() {
     if (!hasWork()) return true;
@@ -808,7 +811,7 @@ export function setupProject({ onProjectOpened, snapshot, draftScripts, restore,
               (page.dialogue === undefined || (typeof page.dialogue === 'string' && page.dialogue.length <= scriptLimit)) &&
               modes.includes(page.source) && [...modes, 'captions'].includes(page.mode))) throw new Error();
         const workspace = { name: saved.name, activePage: saved.activePage, pages: saved.pages.map(draft => {
-          const page = blankPage(draft.title);
+          const page = blankPage(draft.title, draft.speakPageTitle ?? (key === draftKey));
           page.script = draft.script;
           page.conversation.script = draft.dialogue ?? draft.script;
           page.source = draft.source;
