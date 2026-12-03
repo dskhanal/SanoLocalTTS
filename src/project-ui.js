@@ -1,3 +1,4 @@
+import { chapterLink, chapterLinks } from './chapter-links.js';
 import { setupQuizEditor } from './chapter-quiz.js';
 import { setupDeliveryControls } from './delivery-controls.js';
 import { loadSampleProject } from './sample-project.js';
@@ -313,6 +314,9 @@ export function setupProject({ renderChapter, onProjectOpened, snapshot, draftSc
     $('page-name').value = current().title;
     updatePromptTitle();
     drawChapterImage();
+    drawLinks();
+    $('chapter-link-label').value = $('chapter-link-url').value = '';
+    $('chapter-link-url').setCustomValidity('');
     drawPages();
     updateLocks();
     scheduleSave();
@@ -522,6 +526,28 @@ export function setupProject({ renderChapter, onProjectOpened, snapshot, draftSc
       notice('Audiobook ZIP exported.');
     });
   }
+  function drawLinks() {
+    const list = $('chapter-link-list');
+    list.replaceChildren();
+    for (const [index, link] of chapterLinks(current().links).entries()) {
+      const item = document.createElement('li');
+      const anchor = document.createElement('a');
+      anchor.href = link.url; anchor.textContent = link.label; anchor.target = '_blank'; anchor.rel = 'noopener noreferrer';
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.className = 'subtle'; remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', 'Remove ' + link.label);
+      remove.onclick = () => { const links = chapterLinks(current().links); links.splice(index, 1); current().links = links; drawLinks(); scheduleSave(); };
+      item.append(anchor, ' ', remove); list.append(item);
+    }
+  }
+  $('chapter-link-url').oninput = e => e.target.setCustomValidity('');
+  $('add-chapter-link').onclick = () => {
+    const address = $('chapter-link-url'), label = $('chapter-link-label');
+    const link = chapterLink(label.value, address.value.trim());
+    if (!link) { address.setCustomValidity('Enter an http or https web address without login details.'); address.reportValidity(); return; }
+    current().links = [...chapterLinks(current().links), link];
+    address.value = label.value = ''; drawLinks(); scheduleSave();
+  };
   setupQuizEditor(current, draw);
   $('cover-description').oninput = event => { project.coverDescription = event.target.value; scheduleSave(); };
   function drawCoverImage() {
@@ -736,7 +762,7 @@ export function setupProject({ renderChapter, onProjectOpened, snapshot, draftSc
           saved.pages.length !== sample.pages.length) return;
       const matches = saved.pages.every((page, i) => {
         const stock = sample.pages[i];
-        return !page.quiz?.length && (!page.chapterImage || page.chapterImage === stock.chapterImage && page.chapterImageAlt === stock.chapterImageAlt) && page.title === stock.title && page.script === stock.script &&
+        return !page.links?.length && !page.quiz?.length && (!page.chapterImage || page.chapterImage === stock.chapterImage && page.chapterImageAlt === stock.chapterImageAlt) && page.title === stock.title && page.script === stock.script &&
           JSON.stringify(page.conversation) === JSON.stringify(stock.conversation) &&
           JSON.stringify(page.settings) === JSON.stringify(stock.settings) &&
           !page.record && !page.matched && !Object.keys(page.sounds || {}).length &&

@@ -1,3 +1,4 @@
+import { chapterLinks } from './chapter-links.js';
 import { validQuiz } from './chapter-quiz.js';
 import { genericSoundItems } from './recording-cuts.js';
 import { chapterTracks, joinChapters } from './project-chapters.js';
@@ -255,7 +256,7 @@ export async function openProject(file, validateSettings) {
       check(p.chapterTrack === undefined || p.chapterTrack === 'skip' || Object.hasOwn(chapterTracks, p.chapterTrack), 'Invalid chapter audio selection.');
       check(p.chapterImage == null || p.chapterImage === '' || (typeof p.chapterImage === 'string' && /^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/]+=*$/i.test(p.chapterImage)), 'Invalid chapter image.');
       check(p.quiz === undefined || validQuiz(p.quiz), 'Invalid chapter quiz.');
-      return { quiz: p.quiz, title: p.title, chapterImage: p.chapterImage || undefined, chapterImageAlt: typeof p.chapterImageAlt === 'string' ? p.chapterImageAlt : '', chapterOrder: Number.isSafeInteger(p.chapterOrder) ? p.chapterOrder : undefined, chapterTrack: p.chapterTrack, script, sounds, soundMixes, settings: p.settings, mode: p.mode, source: p.source, voice, record, matched, matchVoice, matchSettings: p.matchSettings ?? null, dialogue, conversation: conversation ?? { theme: defaultDialogueTheme, script: blankScript, speakers: {} },
+      return { links: chapterLinks(p.links), quiz: p.quiz, title: p.title, chapterImage: p.chapterImage || undefined, chapterImageAlt: typeof p.chapterImageAlt === 'string' ? p.chapterImageAlt : '', chapterOrder: Number.isSafeInteger(p.chapterOrder) ? p.chapterOrder : undefined, chapterTrack: p.chapterTrack, script, sounds, soundMixes, settings: p.settings, mode: p.mode, source: p.source, voice, record, matched, matchVoice, matchSettings: p.matchSettings ?? null, dialogue, conversation: conversation ?? { theme: defaultDialogueTheme, script: blankScript, speakers: {} },
         recorder: { editSource, expression: p.recorder.expression, appliedStyle: p.recorder.appliedStyle, appliedEffects: p.recorder.appliedEffects, original } };
     } catch (error) { throw new Error('Page ' + (index + 1) + ' — ' + error.message); }
   });

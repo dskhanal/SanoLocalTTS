@@ -703,6 +703,17 @@
       chapters.value = i;
       el('position').textContent = 'Chapter ' + (i + 1) + ' of ' + count;
       const chapter = lesson.chapters[i];
+      const resources = el('chapter-links'), list = resources.querySelector('ul');
+      resources.open = false;
+      list.replaceChildren();
+      for (const link of chapter.links || []) {
+        if (!/^https?:\/\//i.test(link.url)) continue;
+        const a = document.createElement('a'), li = document.createElement('li');
+        a.href = link.url; a.textContent = link.label || link.url;
+        a.target = '_blank'; a.rel = 'noopener noreferrer';
+        li.append(a); list.append(li);
+      }
+      resources.hidden = !list.childElementCount;
       el('heading').textContent = chapter.title;
       const art = el('chapter-image');
       el('chapter-figure').hidden = !chapter.image;
