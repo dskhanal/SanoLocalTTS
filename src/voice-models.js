@@ -10,7 +10,11 @@ export const soundDirectory = 'yamnet/' + soundRevision;
 export const whisperRevision = '79fb389fc764e7c395bd330e9531d9d32ada7049';
 
 // Keep explicit downloads in the same caches that the inference workers read.
+export const ampixaDirectory = 'ampixa-heart/aa1deb1e3914cf53e64cd4958d7acc9a4b31ce5a';
+export const ampixaAssets = ['snt_g2p.js', 'trellis_frontend.js', 'snt_nano_heart.js',
+  'snt_g2p.data', 'snt_g2p.wasm', 'snt_nano_heart.wasm', 'front_f32.bin', 'model_f32.bin'];
 export const modelCaches = {
+  ampixa: 'sano-local-tts-ampixa',
   kokoro: 'transformers-cache',
   profiles: 'sano-local-tts-kokoro-profiles',
   piper: 'kokoro-studio-piper',

@@ -13,6 +13,7 @@ env.allowRemoteModels = false;
 env.localModelPath = new URL(import.meta.env.BASE_URL + 'models/', self.location.origin).href;
 configureWasm(env);
 let kokoroEngine;
+let ampixaEngine;
 let australianEngine;
 let vctkEngine;
 let lastProgress = '';
@@ -22,6 +23,14 @@ function progress(message, completed, total, unit) {
 }
 
 async function loadEngine(voice) {
+  if (voice === 'ax_heart') {
+    if (!ampixaEngine) {
+      progress('Loading Ampixia Heart…');
+      const { loadAmpixaHeart } = await import('./ampixa-heart.js');
+      ampixaEngine = await loadAmpixaHeart();
+    }
+    return ampixaEngine;
+  }
   if (voice.startsWith('vk_')) {
     if (!vctkEngine) {
       progress('Loading international English voices. The first use downloads a shared 145 MB model.');

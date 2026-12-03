@@ -40,6 +40,11 @@ for (const [accent, ids] of Object.entries(voices)) {
   $('match-voice').append(group.cloneNode(true));
 }
 
+const heartPreset = {
+  voice: 'ax_heart', volume: '200', 'fade-in': '0', 'fade-out': '0',
+  saturation: 'off', pauseNoise: 'gate', filter: 'phone', breathDb: 18, echo: 0, reverb: 0
+};
+
 const dialogue = setupDialogue($('dialogue-text'), $('speakers'), readVoiceSettings, name => generate(true, name), countDialogue);
 
 let cues = [];
@@ -918,7 +923,7 @@ function renderSettings(settings) {
 function rememberVoiceSettings() {
   voiceDefaults = readVoiceSettings();
   try {
-    localStorage.setItem(voiceStorageKey, JSON.stringify(voiceDefaults));
+    localStorage.setItem(voiceStorageKey, JSON.stringify({ ...voiceDefaults, heartPresetVersion: 1 }));
   } catch {
     // The in-memory defaults still apply when the host blocks browser storage.
   }
@@ -968,6 +973,7 @@ function restorePage(page) {
   $('format').value = page.settings.format;
   $('caption-locale').value = page.settings.captionLocale ?? 'original';
   applyVoiceSettings(page.settings);
+  previousVoice = page.settings.voice;
   dialogue.restore({ ...page.conversation, script: sameImportedText || !conversation.trim() || conversation === blankScript ? shared : conversation });
   $('prompt-script').value = shared;
   $('prompt-script').scrollTop = 0;
@@ -1100,12 +1106,28 @@ for (const button of document.querySelectorAll('[data-reset]')) {
   };
 }
 
+const ordinaryDefaults = readVoiceSettings();
+applyVoiceSettings({ ...ordinaryDefaults, ...heartPreset });
 try {
   const saved = JSON.parse(localStorage.getItem(voiceStorageKey));
-  if (validVoiceSettings(saved)) applyVoiceSettings(saved);
+  if (validVoiceSettings(saved)) {
+    const firstHeartPreset = saved.voice === heartPreset.voice && !saved.heartPresetVersion;
+    applyVoiceSettings(firstHeartPreset ? { ...saved, ...heartPreset } : saved);
+  }
 } catch {
-  // Missing or unreadable preferences leave the editor's initial values in place.
+  // Start with Ampixia Heart when browser preferences are unavailable.
 }
+let previousVoice = $('voice').value;
+$('voice').addEventListener('input', () => {
+  const voice = $('voice').value;
+  if (voice === heartPreset.voice || previousVoice === heartPreset.voice) {
+    const settings = readVoiceSettings();
+    const defaults = voice === heartPreset.voice ? heartPreset : ordinaryDefaults;
+    for (const key of Object.keys(heartPreset)) settings[key] = defaults[key];
+    applyVoiceSettings({ ...settings, voice });
+  }
+  previousVoice = voice;
+});
 let voiceDefaults = readVoiceSettings();
 $('match-voice').value = voiceDefaults.voice;
 document.querySelector('#voice-panel .settings').addEventListener('input', rememberVoiceSettings);

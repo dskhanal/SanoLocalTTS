@@ -1,5 +1,5 @@
 import sizes from 'virtual:studio-model-sizes';
-import { kokoroDirectory, piperDirectory, vctkDirectory, soundDirectory, modelCaches } from './voice-models.js';
+import { kokoroDirectory, piperDirectory, vctkDirectory, soundDirectory, ampixaDirectory, ampixaAssets, modelCaches } from './voice-models.js';
 import { voices, voiceName } from './voices.js';
 
 const base = new URL(import.meta.env.BASE_URL + 'models/', location.origin);
@@ -13,6 +13,7 @@ function files(group, directory, names) {
 const kokoro = files('kokoro', kokoroDirectory, [
   'config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/model_quantized.onnx'
 ]);
+const ampixa = files('ampixa', ampixaDirectory, ampixaAssets);
 const piper = files('piper', piperDirectory, [
   'en_AU-librivox-medium.onnx.json', 'en_AU-librivox-medium.onnx'
 ]);
@@ -40,7 +41,8 @@ for (const [accent, group] of Object.entries(voices)) {
   details.append(summary);
   for (const id of group.split(' ')) {
     let assets;
-    if (id.startsWith('au_')) assets = piper;
+    if (id === 'ax_heart') assets = ampixa;
+    else if (id.startsWith('au_')) assets = piper;
     else if (id.startsWith('vk_')) assets = vctk;
     else assets = [...kokoro, ...files('profiles', kokoroDirectory, ['voices/' + id + '.bin'])];
     tools.set(id, assets);

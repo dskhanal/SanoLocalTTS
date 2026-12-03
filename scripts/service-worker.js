@@ -29,6 +29,17 @@ self.addEventListener('fetch', event => {
   const key = url.href === scope ? index : url.href;
   // Model loaders already cache their own downloads. Leave those requests,
   // user audio, Office integration and other sites on this origin alone.
+  if (key.startsWith(new URL('models/ampixa-heart/', scope).href) && url.pathname.endsWith('.js')) {
+    event.respondWith((async () => {
+      const cache = await caches.open('sano-local-tts-ampixa');
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      const response = await fetch(request);
+      if (response.ok) await cache.put(request, response.clone()).catch(() => {});
+      return response;
+    })());
+    return;
+  }
   if (!urls.has(key)) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);

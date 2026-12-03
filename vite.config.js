@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { kokoroDirectory, piperDirectory, vctkDirectory, soundDirectory } from './src/voice-models.js';
+import { kokoroDirectory, piperDirectory, vctkDirectory, soundDirectory, ampixaDirectory } from './src/voice-models.js';
 
 export default {
   worker: { format: 'es' },
@@ -13,10 +13,10 @@ export default {
     async load(id) {
       if (id !== '\0virtual:studio-model-sizes') return;
       const sizes = {};
-      for (const dir of [kokoroDirectory, piperDirectory, vctkDirectory, soundDirectory, 'Xenova/whisper-tiny.en']) {
+      for (const dir of [ampixaDirectory, kokoroDirectory, piperDirectory, vctkDirectory, soundDirectory, 'Xenova/whisper-tiny.en']) {
         const root = join('public/models', dir);
         for (const name of await readdir(root, { recursive: true })) {
-          if (/\.(json|bin|onnx|csv)$/.test(name)) {
+          if (/\.(json|bin|onnx|csv|js|wasm|data)$/.test(name)) {
             sizes[dir + '/' + name.replaceAll('\\', '/')] = (await stat(join(root, name))).size;
           }
         }
