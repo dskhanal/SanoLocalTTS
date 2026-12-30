@@ -26,6 +26,7 @@ function progress(message, completed, total, unit) {
 
 async function loadEngine(voice) {
   if (voice.startsWith('xs_')) {
+    if (voice !== 'xs_a' && voice !== 'xs_b') throw new Error('Unknown XSano voice: ' + voice);
     if (!xsanoEngine) {
       progress('Loading XSano voices…');
       const { loadXsano } = await import('./xsano-engine.js');

@@ -14,6 +14,7 @@ export const ampixaDirectory = 'ampixa-heart/aa1deb1e3914cf53e64cd4958d7acc9a4b3
 export const ampixaAssets = ['snt_g2p.js', 'trellis_frontend.js', 'snt_nano_heart.js',
   'snt_g2p.data', 'snt_g2p.wasm', 'snt_nano_heart.wasm', 'front_f32.bin', 'model_f32.bin'];
 export const modelCaches = {
+  // Asset bytes have not changed since v0.4.3; reuse downloaded graph and profiles.
   xsano: 'sano-local-tts-xsano-v043',
   ampixa: 'sano-local-tts-ampixa',
   kokoro: 'transformers-cache',

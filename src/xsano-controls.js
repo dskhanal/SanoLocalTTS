@@ -5,7 +5,7 @@ export function xsanoControls(voice, effects) {
     <label>Voice age<select name="age"><option value="adult">Adult (original)</option><option value="baby">Baby-like</option><option value="kid">Child-like</option><option value="teen">Teen-like</option><option value="middle">Middle-aged</option><option value="senior">Older adult</option></select></label>
     <label>Age intensity <output></output><input name="ageIntensity" type="range" value="100"></label>
     <label>Voice tremor <output></output><input name="shake" type="range" value="45"></label>
-    <label>Delivery<select name="delivery"><option value="standard">Standard</option><option value="tidy">Tidy</option><option value="conversation" selected>Conversation</option></select></label>
+    <label>Delivery<select name="delivery"><option value="standard" selected>Standard</option><option value="tidy">Tidy pauses</option></select></label>
     <label>Delivery strength <output></output><input name="deliveryStrength" type="range" value="85"></label>
     <label><input name="clear" type="checkbox" checked> Read numbers and codes clearly</label>`;
   effects.after(panel);
@@ -29,7 +29,7 @@ export function xsanoControls(voice, effects) {
     for (const f of fields) {
       const value = values?.[f.name] ?? defaults[f.name];
       if (f.type === 'checkbox') f.checked = value;
-      else f.value = value;
+      else f.value = f.name === 'delivery' && !['standard', 'tidy'].includes(value) ? 'standard' : value;
     }
     update();
   }};

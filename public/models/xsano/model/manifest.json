@@ -1,0 +1,82 @@
+{
+  "base_sha256": "fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478",
+  "model_sha256": "a3d50990a901a021ff7341abc4293b09fa732ae0f3020555c5f12b22614e2278",
+  "model_bytes": 92474194,
+  "inputs": [
+    "input_ids",
+    "style",
+    "speed"
+  ],
+  "outputs": [
+    "waveform"
+  ],
+  "voiceA_rows": 510,
+  "voiceB_rows": 510,
+  "classifier_correct": 1020,
+  "smallest_classifier_margin": 1.814531683921814,
+  "age_effect_version": "0.4.1",
+  "age_effect_module": "age-effect.mjs",
+  "age_presets": [
+    "adult",
+    "baby",
+    "kid",
+    "teen",
+    "middle",
+    "senior"
+  ],
+  "age_intensity_range": [
+    0,
+    100
+  ],
+  "senior_shake_default": 45,
+  "senior_shake_range": [
+    0,
+    100
+  ],
+  "display_profiles": [
+    {
+      "id": "A",
+      "label": "Female",
+      "modelName": "XSano-Female-English-8-bit-94M-ONNX",
+      "category": "No region specific"
+    },
+    {
+      "id": "B",
+      "label": "Male",
+      "modelName": "XSano-Male-English-8-bit-94M-ONNX",
+      "category": "No region specific"
+    }
+  ],
+  "display_category": "No region specific",
+  "display_name_note": "Both listed voice profiles share model_quantized.onnx with 8-bit quantization; the combined footprint rounds to 94 MB.",
+  "runtime_version": "0.4.6",
+  "pronunciation_mapping": {
+    "diphthong": "\u0254\u026a",
+    "emitted_tokens": "o\u026a",
+    "previous_tokens": "Q",
+    "weights_unchanged": true,
+    "syllabic_sonorants": "Normalize unsupported U+0329; clear t\u0259n for glottalized syllabic n.",
+    "lexical_corrections": [
+      "payroll",
+      "payrolls",
+      "overture",
+      "overtures",
+      "piezoelectric"
+    ],
+    "evaluation": {
+      "candidate_and_heldout_target_before": 22,
+      "candidate_and_heldout_target_after": 38,
+      "target_trials": 38,
+      "syllabic_generation_after": 40,
+      "syllabic_generation_trials": 40,
+      "unchanged_audit_frontend_words": 582,
+      "audit_frontend_words": 586,
+      "unchanged_audio_controls": 10
+    }
+  },
+  "delivery_default": "standard",
+  "delivery_ui_modes": [
+    "standard",
+    "tidy"
+  ]
+}

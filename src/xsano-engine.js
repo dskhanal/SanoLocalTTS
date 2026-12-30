@@ -13,6 +13,7 @@ export async function loadXsano(wasmPaths) {
     fetcher: url => fetchVoiceAsset(url, cache)
   });
   return { async generate(text, { voice, speed, xsano }) {
+    if (voice !== 'xs_a' && voice !== 'xs_b') throw new Error('Unknown XSano voice: ' + voice);
     const options = {};
     for (const key of ['age', 'ageIntensity', 'shake', 'delivery', 'deliveryStrength', 'clear']) {
       if (xsano?.[key] !== undefined) options[key] = xsano[key];
