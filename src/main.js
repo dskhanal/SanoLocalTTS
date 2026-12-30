@@ -34,7 +34,7 @@ for (const [accent, ids] of Object.entries(voices)) {
   group.label = accent;
   for (const id of ids.split(' ')) {
     const name = voiceName(id);
-    group.append(new Option(name + ' · ' + accent, id));
+    group.append(new Option(id.startsWith('xs_') ? name : name + ' · ' + accent, id));
   }
   $('voice').append(group);
   $('match-voice').append(group.cloneNode(true));
@@ -1110,7 +1110,7 @@ for (const button of document.querySelectorAll('[data-reset]')) {
 }
 
 const ordinaryDefaults = readVoiceSettings();
-applyVoiceSettings({ ...ordinaryDefaults, ...heartPreset });
+applyVoiceSettings(ordinaryDefaults);
 try {
   const saved = JSON.parse(localStorage.getItem(voiceStorageKey));
   if (validVoiceSettings(saved)) {
@@ -1118,7 +1118,7 @@ try {
     applyVoiceSettings(firstHeartPreset ? { ...saved, ...heartPreset } : saved);
   }
 } catch {
-  // Start with Ampixia Heart when browser preferences are unavailable.
+  // Start with XSano Female when browser preferences are unavailable.
 }
 let previousVoice = $('voice').value;
 $('voice').addEventListener('input', () => {
@@ -1132,7 +1132,7 @@ $('voice').addEventListener('input', () => {
   previousVoice = voice;
 });
 let voiceDefaults = readVoiceSettings();
-$('match-voice').value = voiceDefaults.voice;
+matchControls.restore({ ...initialMatchSettings, voice: voiceDefaults.voice });
 document.querySelector('#voice-panel .settings').addEventListener('input', rememberVoiceSettings);
 
 $('text').maxLength = scriptLimit;

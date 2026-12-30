@@ -13,7 +13,7 @@ export function setupDeliveryControls(container, prefix, onChange) {
   const control = id => document.getElementById(prefix + id);
   const expression = expressionControls(control('tts-expression'), () => {});
   const effects = spaceControls(container.querySelector('.space-controls'), prefix === 'batch-' ? ' for chapter narration' : prefix ? ' for replacement voice' : ' for narration');
-  const xsano = xsanoControls(control('voice'), container.querySelector('.audio-settings'));
+  const xsano = xsanoControls(control('voice'), container.querySelector('.space-controls'));
   xsano.restore();
   let seed = 0;
 

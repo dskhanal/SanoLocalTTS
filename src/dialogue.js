@@ -125,7 +125,7 @@ function speakerCard(name, settings, onPreview) {
     return input;
   }
   const voice = addControl('voice', voiceLabel);
-  const xsano = xsanoControls(voice, card.querySelector('.audio-settings'));
+  const xsano = xsanoControls(voice, card.querySelector('.space-controls'));
   xsano.restore(settings.xsano);
   xsano.panel.oninput = () => { settings.xsano = xsano.settings(); };
   voice.onchange = () => { settings.voice = voice.value; };

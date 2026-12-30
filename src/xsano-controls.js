@@ -1,14 +1,14 @@
-export function xsanoControls(voice, before) {
-  const panel = document.createElement('details');
-  panel.className = 'audio-settings xsano-settings';
-  panel.innerHTML = `<summary>XSano effects</summary>
+export function xsanoControls(voice, effects) {
+  const panel = document.createElement('div');
+  panel.className = 'xsano-settings';
+  panel.innerHTML = `
     <label>Voice age<select name="age"><option value="adult">Adult (original)</option><option value="baby">Baby-like</option><option value="kid">Child-like</option><option value="teen">Teen-like</option><option value="middle">Middle-aged</option><option value="senior">Older adult</option></select></label>
     <label>Age intensity <output></output><input name="ageIntensity" type="range" value="100"></label>
     <label>Voice tremor <output></output><input name="shake" type="range" value="45"></label>
     <label>Delivery<select name="delivery"><option value="standard">Standard</option><option value="tidy">Tidy</option><option value="conversation" selected>Conversation</option></select></label>
     <label>Delivery strength <output></output><input name="deliveryStrength" type="range" value="85"></label>
     <label><input name="clear" type="checkbox" checked> Read numbers and codes clearly</label>`;
-  before.before(panel);
+  effects.after(panel);
   const fields = [...panel.querySelectorAll('input,select')];
   function settings() {
     return Object.fromEntries(fields.map(f => [f.name, f.type === 'checkbox' ? f.checked : f.type === 'range' ? Number(f.value) : f.value]));
