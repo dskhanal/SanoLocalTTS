@@ -14,6 +14,7 @@ function files(group, directory, names) {
 const kokoro = files('kokoro', kokoroDirectory, [
   'config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/model_quantized.onnx'
 ]);
+const xsano = files('xsano', 'xsano/model', ['tokenizer.json', 'onnx/model_quantized.onnx', 'voices/af_xsano_a.bin', 'voices/am_xsano_b.bin']);
 const ampixa = files('ampixa', ampixaDirectory, ampixaAssets);
 const piper = files('piper', piperDirectory, [
   'en_AU-librivox-medium.onnx.json', 'en_AU-librivox-medium.onnx'
@@ -42,7 +43,8 @@ for (const [accent, group] of Object.entries(voices)) {
   details.append(summary);
   for (const id of group.split(' ')) {
     let assets;
-    if (id === 'ax_heart') assets = ampixa;
+    if (id.startsWith('xs_')) assets = xsano;
+    else if (id === 'ax_heart') assets = ampixa;
     else if (id.startsWith('au_')) assets = piper;
     else if (id.startsWith('vk_')) assets = vctk;
     else assets = [...kokoro, ...files('profiles', kokoroDirectory, ['voices/' + id + '.bin'])];

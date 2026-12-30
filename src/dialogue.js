@@ -1,3 +1,4 @@
+import { xsanoControls } from './xsano-controls.js';
 import { validSpaceEffects } from './space-effects.js';
 import { spaceControls } from './space-controls.js';
 import { blankScript, narrationPlan, scriptLimit, withDefaultPauses } from './script-delivery.js';
@@ -64,7 +65,7 @@ export function dialogueWordCount(script) {
 }
 
 export function speakerSettings(voice, defaults) {
-  return { voice, filterStrength: defaults.filterStrength ?? 0.5, filter: defaults.filter ?? 'off', highPassHz: defaults.highPassHz ?? 150, lowPassHz: defaults.lowPassHz ?? 4500,
+  return { voice, xsano: defaults.xsano, filterStrength: defaults.filterStrength ?? 0.5, filter: defaults.filter ?? 'off', highPassHz: defaults.highPassHz ?? 150, lowPassHz: defaults.lowPassHz ?? 4500,
     pauseNoise: defaults.pauseNoise ?? 'off', saturation: defaults.saturation ?? 'off', echo: defaults.echo ?? 0, reverb: defaults.reverb ?? 0, emotion: defaults.emotion, intensity: defaults.intensity, pitch: Number(defaults.pitch), speed: Number(defaults.speed) };
 }
 
@@ -124,6 +125,9 @@ function speakerCard(name, settings, onPreview) {
     return input;
   }
   const voice = addControl('voice', voiceLabel);
+  const xsano = xsanoControls(voice, card.querySelector('.audio-settings'));
+  xsano.restore(settings.xsano);
+  xsano.panel.oninput = () => { settings.xsano = xsano.settings(); };
   voice.onchange = () => { settings.voice = voice.value; };
   const emotion = expressionControls(card.querySelector('.expression'), () => Object.assign(settings, emotion.settings()));
   card.querySelector('.emotion').setAttribute('aria-label', 'Emotion for ' + name);

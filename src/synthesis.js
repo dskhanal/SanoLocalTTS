@@ -15,6 +15,7 @@ env.localModelPath = modelRoot.href;
 configureWasm(env);
 let kokoroEngine;
 let ampixaEngine;
+let xsanoEngine;
 let australianEngine;
 let vctkEngine;
 let lastProgress = '';
@@ -24,6 +25,14 @@ function progress(message, completed, total, unit) {
 }
 
 async function loadEngine(voice) {
+  if (voice.startsWith('xs_')) {
+    if (!xsanoEngine) {
+      progress('Loading XSano voices…');
+      const { loadXsano } = await import('./xsano-engine.js');
+      xsanoEngine = await loadXsano(env.backends.onnx.wasm.wasmPaths);
+    }
+    return xsanoEngine;
+  }
   if (voice === 'ax_heart') {
     if (!ampixaEngine) {
       progress('Loading Ampixia Heart…');

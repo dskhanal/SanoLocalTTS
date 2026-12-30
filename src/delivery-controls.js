@@ -1,3 +1,4 @@
+import { xsanoControls } from './xsano-controls.js';
 import { spaceControls } from './space-controls.js';
 import { expressionControls } from './expression.js';
 import { defaultVariation } from './script-delivery.js';
@@ -12,11 +13,13 @@ export function setupDeliveryControls(container, prefix, onChange) {
   const control = id => document.getElementById(prefix + id);
   const expression = expressionControls(control('tts-expression'), () => {});
   const effects = spaceControls(container.querySelector('.space-controls'), prefix === 'batch-' ? ' for chapter narration' : prefix ? ' for replacement voice' : ' for narration');
+  const xsano = xsanoControls(control('voice'), container.querySelector('.audio-settings'));
+  xsano.restore();
   let seed = 0;
 
   function settings() {
     const values = Object.fromEntries(voiceSettingIds.map(id => [id, control(id).value]));
-    return { ...values, ...expression.settings(), ...effects.settings(), variation: {
+    return { ...values, xsano: xsano.settings(), ...expression.settings(), ...effects.settings(), variation: {
       volume: control('volume-variation').value, repeat: control('repeat-words').checked,
       slow: control('slow-phrases').checked, seed
     } };
@@ -41,6 +44,7 @@ export function setupDeliveryControls(container, prefix, onChange) {
     control('volume-variation').value = variation.volume;
     control('repeat-words').checked = variation.repeat;
     control('slow-phrases').checked = variation.slow;
+    xsano.restore(values.xsano);
     expression.restore(values);
     effects.restore(values);
     update();

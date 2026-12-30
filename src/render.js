@@ -46,7 +46,7 @@ export async function renderMatched(loadEngine, settings, progress) {
       }
       const profile = delivery(phrase.emotion ?? emotion, phrase.intensity ?? intensity);
       engine ??= await loadEngine(voice);
-      const audio = await engine.generate(phrase.text, { voice, speed: phraseSpeed(speed * profile.pace, phrase) });
+      const audio = await engine.generate(phrase.text, { voice, xsano: settings.xsano, speed: phraseSpeed(speed * profile.pace, phrase) });
       if (!audio.audio.length) throw new Error('No speech returned for caption ' + (index + 1) + '.');
       const voiced = applyExpression(audio.audio, audio.sampling_rate, profile, pitch);
       const samples = softenSpeechEdges(resample(shapeVolume(voiced, phrase.swell), audio.sampling_rate, rate), rate);
@@ -129,7 +129,7 @@ export async function renderNarration(loadEngine, plan, settings, progress) {
         const { voice, speed, pitch = 0, emotion, intensity } = voiceSettings;
         const profile = delivery(part.emotion ?? emotion, part.intensity ?? intensity);
         const engine = await loadEngine(voice);
-        const audio = await engine.generate(part.text, { voice, speed: phraseSpeed(speed * profile.pace, part) });
+        const audio = await engine.generate(part.text, { voice, xsano: voiceSettings.xsano, speed: phraseSpeed(speed * profile.pace, part) });
         if (!audio.audio.length) throw new Error('The voice engine returned an empty phrase.');
         rate = fixedRate || audio.sampling_rate;
         const voiced = applyExpression(resample(audio.audio, audio.sampling_rate, rate), rate, profile, pitch);

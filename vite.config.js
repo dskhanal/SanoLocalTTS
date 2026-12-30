@@ -13,7 +13,7 @@ export default {
     async load(id) {
       if (id !== '\0virtual:studio-model-sizes') return;
       const sizes = {};
-      for (const dir of [ampixaDirectory, kokoroDirectory, piperDirectory, vctkDirectory, soundDirectory, 'Xenova/whisper-tiny.en']) {
+      for (const dir of ['xsano', ampixaDirectory, kokoroDirectory, piperDirectory, vctkDirectory, soundDirectory, 'Xenova/whisper-tiny.en']) {
         const root = join('public/models', dir);
         for (const name of await readdir(root, { recursive: true })) {
           if (/\.(json|bin|onnx|csv|js|wasm|data)$/.test(name)) {
