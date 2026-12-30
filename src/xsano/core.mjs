@@ -1,5 +1,5 @@
 import {phonemize as espeak} from 'phonemizer';
-import {XSanoVoiceRuntime,normaliseClearText} from './model/xsano-runtime.mjs';
+import {XSanoVoiceRuntime,normaliseClearText,correctXSanoPronunciation} from './model/xsano-runtime.mjs';
 import {applyAgeEffect,pitchPreservingLength,AGE_PRESETS} from './model/age-effect.mjs';
 import {DELIVERY_MODES,HANDOVER_SECONDS,trimTakeEdges} from './prosody.mjs';
 import {SR,DEFAULT} from './shared.mjs';
@@ -19,6 +19,7 @@ export function validate(values={}){
 export function expression(o){const [pitch,pace,bright,emphasis]=EMOTIONS[o.emotion],w=o.intensity/100;return {speed:clamp(o.speed*pace**w,.5,2),pitch:o.pitch+pitch*w,bright:bright*w,emphasis:emphasis*w};}
 // eSpeak US-English frontend, with a consistent Kokoro/Misaki-like token mapping.
 // Preserve punctuation outside eSpeak because it otherwise drops it.
+// Keep the two-token oɪ diphthong: the legacy Q token was rendered as /oʊ/ by these voice profiles.
 export async function englishPhones(text) {
  let s=text.replace(/[‘’]/g,"'").replace(/[«»“”]/g,'"').replace(/\bDr\.(?=\s+[A-Z])/g,'Doctor').replace(/\bMr\.(?=\s+[A-Z])/g,'Mister').replace(/\bMs\.(?=\s+[A-Z])/g,'Miss').replace(/\bMrs\.(?=\s+[A-Z])/g,'Missus');
  const parts=s.split(/([;:,.!?—…"()]+)/g),out=[];
@@ -26,7 +27,8 @@ export async function englishPhones(text) {
   if(i%2){out.push(p);continue;}
   if(!p.trim()){out.push(p.length?' ':'');continue;}
   let ph=(await espeak(p.trim(),'en-us')).join(' ');
-  ph=ph.replace(/tʃ/g,'ʧ').replace(/dʒ/g,'ʤ').replace(/aɪ/g,'I').replace(/aʊ/g,'W').replace(/eɪ/g,'A').replace(/oʊ/g,'O').replace(/ɔɪ/g,'Q').replace(/ɚ/g,'əɹ').replace(/ɝ/g,'ɜɹ').replace(/ɜː/g,'ɜɹ').replace(/ɔːɹ/g,'ɔɹ').replace(/oːɹ/g,'ɔɹ').replace(/ː/g,'').replace(/ʲ/g,'j').replace(/r/g,'ɹ').replace(/x/g,'k').replace(/ɬ/g,'l').replace(/ɐ/g,'ə');
+  ph=ph.replace(/tʃ/g,'ʧ').replace(/dʒ/g,'ʤ').replace(/aɪ/g,'I').replace(/aʊ/g,'W').replace(/eɪ/g,'A').replace(/oʊ/g,'O').replace(/ɔɪ/g,'oɪ').replace(/ɚ/g,'əɹ').replace(/ɝ/g,'ɜɹ').replace(/ɜː/g,'ɜɹ').replace(/ɔːɹ/g,'ɔɹ').replace(/oːɹ/g,'ɔɹ').replace(/ː/g,'').replace(/ʲ/g,'j').replace(/r/g,'ɹ').replace(/x/g,'k').replace(/ɬ/g,'l').replace(/ɐ/g,'ə');
+  ph=correctXSanoPronunciation(ph,p);
   out.push((/^\s/.test(p)?' ':'')+ph+(/\s$/.test(p)?' ':''));
  }
  return out.join('').replace(/\s+/g,' ').trim();

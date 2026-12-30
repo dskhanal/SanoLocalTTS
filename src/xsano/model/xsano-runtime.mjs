@@ -18,6 +18,24 @@ export function normaliseClearText(text) {
  // Keep known acronyms for the existing phonemizer.
  return s.replace(/[ \t]+/g,' ').trim();
 }
+// XSano English pronunciation maintenance (0.4.5).
+// Apply only evidenced, lexical corrections. Keep unresolved sounds at baseline.
+export function normalizeXSanoPhones(phonemes) {
+  if(typeof phonemes!=='string')throw new TypeError('Phonemes must be a string');
+  return phonemes
+    .replace(/Q/g,'oɪ')                          // legacy "oy" token
+    .replace(/ʔ([ˈˌ]?)n\u0329/g,'t$1ən')       // syllabic n after glottal allophone
+    .replace(/([nlmŋ])\u0329/g,'ə$1');         // unsupported syllabic sonorant mark
+}
+export function correctXSanoPronunciation(phonemes, text='') {
+  let ph=normalizeXSanoPhones(phonemes);
+  // These guards avoid modifying unrelated words with a coincidentally similar phone sequence.
+  if(/\bpayrolls?\b/i.test(text)) ph=ph.replace(/pˈAɹOl/g,'pˈAɹˌOl');
+  if(/\bovertures?\b/i.test(text)) ph=ph.replace(/ˈOvəɹtjˌʊɹ/g,'ˈOvəɹʧəɹ');
+  if(/\bpiezoelectric(?:ity|ally)?\b/i.test(text)) ph=ph.replace(/pˌizOlˈɛktɹɪk/g,'pizˌOɪlˈɛktɹɪk');
+  return ph;
+}
+
 export class XSanoVoiceRuntime {
  constructor(ort,session,vocab,profiles){Object.assign(this,{ort,session,vocab,profiles});}
  static async load(ort,{baseUrl=new URL('./',import.meta.url),sessionOptions={executionProviders:['wasm']},fetcher=fetch}={}){
@@ -31,7 +49,8 @@ export class XSanoVoiceRuntime {
  async generatePhonemes(phonemes,{voice='A',speed=1,clear=true,stretch=null,age='adult',ageIntensity=100,shake=45}={}){
   if(!Object.hasOwn(this.profiles,voice))throw Error('Voice must be A or B');
   if(!Number.isFinite(speed)||speed<.5||speed>2)throw Error('Speed must be 0.5–2');
-  const ps=clear?phonemes.replaceAll('T','t'):phonemes;
+  const normalized=normalizeXSanoPhones(phonemes);
+  const ps=clear?normalized.replaceAll('T','t'):normalized;
   if(!ps.length||ps.length>480)throw Error('Phoneme fragment length must be 1–480');
   const ids=[0,...[...ps].map(c=>{const n=this.vocab[c];if(n===undefined)throw Error('Unknown phoneme '+c);return n;}),0];
   // Existing SanoLocalTTS Kokoro worker indexes style by token sequence length minus 2.
@@ -48,7 +67,7 @@ export class XSanoVoiceRuntime {
  async generate(text,{phonemize,voice='A',speed=1,clear=true,stretch=null,age='adult',ageIntensity=100,shake=45}={}){
   if(typeof phonemize!=='function')throw Error('Supply the existing Kokoro English phonemizer');
   const spoken=clear?normaliseClearText(text):text;
-  const phonemes=await phonemize(spoken,'en-us');
+  const phonemes=correctXSanoPronunciation(await phonemize(spoken,'en-us'),spoken);
   return {...await this.generatePhonemes(phonemes,{voice,speed,clear,stretch,age,ageIntensity,shake}),spoken,text};
  }
 }
