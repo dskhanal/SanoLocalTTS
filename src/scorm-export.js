@@ -6,6 +6,7 @@ import { captionsFile } from './audio.js';
 import playerHtml from './scorm-player.html?raw';
 import playerJs from './scorm-player.js?raw';
 import quizAnswersJs from './quiz-answers.js?raw';
+import scriptFinderJs from './script-search.js?raw';
 
 async function playerAssets(project, preview = false) {
   const { wav, cues, timeline } = await joinChapters(project);
@@ -37,7 +38,8 @@ async function playerAssets(project, preview = false) {
   const lesson = { startWithCaptionedImage: project.startWithCaptionedImage === true, coverImage: project.coverImage, description: project.coverDescription, title: project.name, chapters, cues, preview };
   return {
     'lesson.js': new Blob(['const lesson = ', JSON.stringify(lesson), ';'], { type: 'text/javascript' }),
-    'player.js': new Blob([quizAnswersJs.replace('export default function', 'function'), '\n', playerJs], { type: 'text/javascript' }),
+    'player.js': new Blob([quizAnswersJs.replace('export default function', 'function'), '\n',
+      scriptFinderJs.replace('export default function', 'function'), '\n', playerJs], { type: 'text/javascript' }),
     'script.txt': new Blob([[project.name, ...chapters.map((chapter, index) =>
       (index + 1) + '. ' + chapter.title + '\n\n' + chapter.text.trim()
     )].join('\n\n') + '\n'], { type: 'text/plain;charset=utf-8' }),

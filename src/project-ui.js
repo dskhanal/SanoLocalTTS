@@ -7,6 +7,7 @@ import { captionsFile } from './audio.js';
 import { soundOnly, captionFilename, captionText } from './caption-language.js';
 import { blankScript, scriptLimit } from './script-delivery.js';
 import { importPowerPoint } from './powerpoint-import.js';
+import { setupPageSearch } from './page-search.js';
 import { chapterSource, chapterTracks, joinChapters, orderedChapters, replaceChapterNarration, selectNewChapterAudio } from './project-chapters.js';
 import { chapterZip, openProject, projectFile, projectZip, safeName } from './project-file.js';
 
@@ -126,25 +127,32 @@ export function setupProject({ renderChapter, onProjectOpened, snapshot, draftSc
     $('project-tools').disabled = $('project-sidebar').disabled = locked;
     $('pptx-submit').disabled = $('pptx-close').disabled = working;
     $('project-mode').disabled = locked;
+    $('ask-sano').disabled = locked;
     $('selected-page-controls').disabled = $('download-json').disabled = $('page-file-controls').disabled = $('download-full-project').disabled = $('chapter-controls').disabled = $('back-to-project').disabled = locked;
     $('studio-editor').inert = working;
   }
   let listExpanded = true;
+  const pageSearch = setupPageSearch({
+    getPages: () => studioContext().pages,
+    select: index => selectPage(index, true),
+    drawPages
+  });
   function setListExpanded(value) {
     listExpanded = value;
     $('toggle-page-list').setAttribute('aria-expanded', String(listExpanded));
     $('toggle-page-list').textContent = listExpanded ? 'Hide page list' : 'Show page list';
-    $('page-search').hidden = $('page-nav').hidden = !listExpanded;
     $('compact-page-title').hidden = listExpanded;
     drawPages();
   }
   $('toggle-page-list').onclick = () => setListExpanded(!listExpanded);
   function drawPages() {
     $('compact-page-title').textContent = current().title;
-    const query = $('page-search').value.trim().toLowerCase();
+    $('move-before').disabled = project.activePage === 0;
+    $('move-after').disabled = position() === project.pages.length;
+    $('remove-page').disabled = project.pages.length === 1;
+    if (pageSearch.draw(project.activePage, listExpanded)) return;
     const buttons = [];
     project.pages.forEach((page, index) => {
-      if (query && !(String(index + 1) === query || page.title.toLowerCase().includes(query))) return;
       const button = document.createElement('button');
       button.textContent = (index + 1) + ' · ' + page.title;
       if (index === project.activePage) button.setAttribute('aria-current', 'page');
@@ -166,9 +174,6 @@ export function setupProject({ renderChapter, onProjectOpened, snapshot, draftSc
       if (offset < 0) list.scrollTop = active.offsetTop;
       else if (offset + active.offsetHeight > list.clientHeight) list.scrollTop += offset + active.offsetHeight - list.clientHeight;
     }
-    $('move-before').disabled = project.activePage === 0;
-    $('move-after').disabled = position() === project.pages.length;
-    $('remove-page').disabled = project.pages.length === 1;
   }
   function drawPageFiles() {
     const index = Number($('file-page').value);
@@ -321,10 +326,11 @@ export function setupProject({ renderChapter, onProjectOpened, snapshot, draftSc
     updateLocks();
     scheduleSave();
   }
-  function selectPage(index) {
+  function selectPage(index, keepSearch = false) {
     if (studioBusy || working) return;
+    if (keepSearch && project.activePage === index) return drawPages();
     checkpoint();
-    $('page-search').value = '';
+    if (!keepSearch) $('page-search').value = '';
     const changed = project.activePage !== index;
     project.activePage = index;
     if (changed) restore(current());
@@ -339,7 +345,6 @@ export function setupProject({ renderChapter, onProjectOpened, snapshot, draftSc
     draw();
   }
 
-  $('page-search').oninput = drawPages;
   $('previous-page').onclick = () => selectPage(project.activePage - 1);
   $('next-page').onclick = () => selectPage(project.activePage + 1);
   function switchWorkspace() {
@@ -428,8 +433,8 @@ export function setupProject({ renderChapter, onProjectOpened, snapshot, draftSc
   $('batch-open').onclick = () => {
     checkpoint();
     $('batch-voice').replaceChildren(...[...$('voice').children].map(group => group.cloneNode(true)));
-    batchDelivery.restore(current().settings);
     $('batch-breath').value = String(current().settings.breathDb ?? 0);
+    batchDelivery.restore(current().settings);
     $('batch-settings-mode').value = 'chapter';
     $('batch-delivery').hidden = true;
     batchPages.querySelectorAll('label').forEach(label => label.remove());
@@ -684,6 +689,7 @@ export function setupProject({ renderChapter, onProjectOpened, snapshot, draftSc
   };
   function hasWork() {
     return project.pages.length > 1 || !['Untitled audiobook', 'Untitled project'].includes(project.name) || current().title !== 'Page 1' ||
+      (current().conversation.pacing?.style ?? 'original') !== 'original' ||
       Object.keys(current().sounds ?? {}).length > 0 || Object.keys(current().soundMixes ?? {}).length > 0 || current().conversation.theme !== empty.conversation.theme || (current().conversation.breathDb ?? 0) !== 0 || current().script !== empty.script || current().conversation.script !== empty.conversation.script || current().dialogue || current().voice || current().record || JSON.stringify(current().settings) !== JSON.stringify(blankPage('Page 1', expanded).settings);
   }
   async function keepCurrent() {
@@ -1002,11 +1008,25 @@ export function setupProject({ renderChapter, onProjectOpened, snapshot, draftSc
     }
   }
   for (const event of ['input', 'change', 'click']) {
-    document.querySelector('main').addEventListener(event, scheduleSave);
+    document.querySelector('main').addEventListener(event, e => {
+      if (!e.target.closest('.chapter-search, #page-search-tools')) scheduleSave();
+    });
   }
   void openAutosave();
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveDraft(); });
   window.addEventListener('pagehide', saveDraft);
   drawPages();
-  return { clearChapterImage, onNewChapterAudio, scheduleSave, setBusy(value) { if (studioBusy && !value) scheduleSave(); studioBusy = value; updateLocks(); } };
+  function studioContext() {
+    // Search unsaved edits as well, without switching tabs or synchronising
+    // the three editors just because the user asked a question.
+    const active = { ...current(), ...snapshot(false) };
+    const draft = draftScripts();
+    active.script = draft.script;
+    active.conversation.script = draft.dialogue;
+    const pages = project.pages.slice();
+    pages[project.activePage] = active;
+    return { pages, active, expanded, index: project.activePage };
+  }
+  return { clearChapterImage, onNewChapterAudio, scheduleSave, studioContext, selectPage,
+    setBusy(value) { if (studioBusy && !value) scheduleSave(); studioBusy = value; updateLocks(); } };
 }

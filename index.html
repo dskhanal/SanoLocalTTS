@@ -16,7 +16,10 @@
     <div class="brand"><span class="brand-mark" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></span>Sano Local.TTS</div>
     <span class="brand-sub">Open Source <span id="voice-count"></span> English voices</span>
     <span class="local"><i class="dot"></i> Locally processed in your browser</span>
-    <a id="install-studio" class="local" href="#install-guide"><i data-icon="download"></i>Install Studio for faster performance</a>
+    <div class="studio-preferences">
+      <a id="install-studio" class="local" href="#install-guide"><i data-icon="download"></i><span>Install Studio<span class="install-detail"> for faster performance</span></span></a>
+      <label class="theme-picker"><i data-icon="palette"></i><span>Theme</span><select id="studio-theme" aria-label="Studio theme"></select></label>
+    </div>
     <dialog id="install-guide" aria-labelledby="install-guide-title">
       <form method="dialog"><div class="project-dialog-heading"><h2 id="install-guide-title">Install Studio</h2><button class="secondary" aria-label="Close installation instructions">×</button></div></form>
       <p>Choose the install option in your browser’s address bar or menu. On iPhone or iPad, open the studio in Safari and choose Share → Add to Home Screen.</p>
@@ -25,7 +28,12 @@
   </div></header>
   <main>
     <div id="editor-page">
-    <header class="page-head"><div class="project-heading"><h1>Voiceover studio<span>.</span></h1><button id="project-mode" class="secondary" role="switch" aria-label="Audiobook Project" aria-checked="false" aria-controls="project-tools"><span class="mode-track" aria-hidden="true"></span><span id="project-mode-label">Audiobook Project off</span></button></div>
+    <header class="page-head"><div class="project-heading"><h1>Voiceover studio<span>.</span></h1>
+      <div class="actions studio-actions">
+        <a class="secondary help-link" href="./help.html" target="_blank" rel="noopener" title="Open Help in a new tab"><i data-icon="help"></i>Help</a>
+        <button type="button" id="ask-sano" class="secondary" aria-haspopup="dialog" aria-controls="sano-dialog"><i data-icon="spark"></i>Ask Sano</button>
+        <button id="project-mode" class="secondary" role="switch" aria-label="Audiobook Project" aria-checked="false" aria-controls="project-tools"><span class="mode-track" aria-hidden="true"></span><span id="project-mode-label">Audiobook Project off</span></button>
+      </div></div>
       <p>Generate voiceovers or record your own audio with timed captions.</p></header>
     <fieldset id="project-tools" class="card project-tools" aria-label="Audiobook controls" hidden>
       <div class="project-bar"><label>Audiobook name<input id="project-name" value="Untitled audiobook" maxlength="100"></label>
@@ -89,17 +97,7 @@
       <h2 id="batch-heading">Generate Narration</h2>
       <label>Shared voice<select id="batch-voice"></select></label>
       <label>Audio settings<select id="batch-settings-mode"><option value="chapter">Keep each chapter’s settings</option><option value="shared">Use shared audio settings</option></select></label>
-      <fieldset id="batch-delivery" hidden><legend>Shared audio settings</legend>          <details class="audio-settings">
-            <summary>Audio effects</summary>
-            <div class="space-controls">
-              <label title="Soften breaths at sentence and script endings">Soften breaths filter
-                <select id="batch-breath">
-                  <option value="0">Off</option><option value="6">Light · 6 dB</option>
-                  <option value="12">Medium · 12 dB</option><option value="18">Strong · 18 dB</option>
-                </select>
-              </label>
-            </div>
-          </details></fieldset>
+      <fieldset id="batch-delivery" class="settings" hidden><legend>Shared audio settings</legend></fieldset>
       <p>When a chapter finishes, its new narration and captions replace all previous audio and captions for that chapter.</p>
       <button class="subtle" id="batch-all">Select all</button>
       <button class="subtle" id="batch-none">Clear all</button>
@@ -113,15 +111,24 @@
     <div id="project-workspace">
     <fieldset class="card project-tools" id="project-sidebar" aria-label="Page navigation and settings" hidden>
       <nav aria-label="Audiobook pages" class="project-browser">
-        <div class="page-browser-tools">
-          <input type="search" id="page-search" aria-label="Find an audiobook page by number or title" placeholder="Find page by number or title">
+        <div class="chapter-search">
+          <i data-icon="search"></i>
+          <input type="search" id="page-search" aria-label="Search all chapter scripts, titles and page numbers" placeholder="Search scripts or titles" title="Search all chapter scripts, titles and page numbers" autocomplete="off" maxlength="200" aria-controls="page-nav" spellcheck="false">
+          <button id="page-search-clear" type="button" aria-label="Clear chapter search" title="Clear search" hidden><i data-icon="cancel"></i></button>
+        </div>
+        <div id="page-search-tools" hidden>
+          <span role="status" aria-atomic="true" id="page-match-count"></span>
+          <button type="button" id="previous-match" title="Previous match" aria-label="Previous match"><i data-icon="arrow"></i></button>
+          <button type="button" id="next-match" title="Next match" aria-label="Next match"><i data-icon="arrow"></i></button>
+        </div>
+        <div class="page-browser-tools" id="page-browser-tools">
           <span id="page-position"></span><strong id="compact-page-title" hidden></strong>
-          <button type="button" class="subtle" id="toggle-page-list" aria-expanded="true" aria-controls="page-search page-nav page-no-results">Hide page list</button>
+          <button type="button" class="subtle" id="toggle-page-list" aria-expanded="true" aria-controls="page-nav">Hide page list</button>
           <button type="button" class="secondary" id="previous-page">Previous</button>
           <button type="button" class="secondary" id="next-page">Next</button>
         </div>
         <div class="page-nav" id="page-nav"></div>
-        <p id="page-no-results" role="status" hidden>No matching pages.</p>
+        <p id="page-no-results" hidden>Try a shorter phrase or a page number.</p>
       </nav>
       <div class="project-bar"><label>Page name<input id="page-name" maxlength="100"></label>
         <label class="title-narration"><strong>Include title</strong><input type="checkbox" role="switch" id="speak-page-title" aria-label="Include title"><span class="mode-track" aria-hidden="true"></span></label>
@@ -235,40 +242,33 @@
       </div>
       <div class="card settings"><div class="card-head"><h2><i data-icon="sliders"></i>Voice settings</h2><button type="button" class="text-action component-reset" data-reset="voice">Reset</button></div>
         <label for="voice">Voice</label><div class="voice-field"><span class="voice-icon"><i data-icon="wave"></i></span><select id="voice"></select></div>
-        <div id="narration-delivery">
-          <details class="audio-settings">
-            <summary>Audio effects</summary>
-            <div class="space-controls">
-              <label title="Soften breaths at sentence and script endings">Soften breaths filter
-                <select id="narration-breath">
-                  <option value="0">Off</option><option value="6">Light · 6 dB</option>
-                  <option value="12">Medium · 12 dB</option><option value="18">Strong · 18 dB</option>
-                </select>
-              </label>
-            </div>
-          </details>
-        </div>
+        <div id="narration-delivery"></div>
         <template id="delivery-template">
-        <fieldset id="tts-expression" class="expression"></fieldset>
-        <label for="pitch">Vocal pitch</label>
-        <select id="pitch"><option value="-4">Extra low</option><option value="-2">Low</option><option value="0" selected>Natural</option><option value="2">High</option><option value="4">Extra high</option></select>
+        <div class="tone-controls">
+          <fieldset id="tts-expression" class="expression"></fieldset>
+          <label>Vocal pitch<select id="pitch" data-setting="pitch"><option value="-4">Extra low</option><option value="-2">Low</option><option value="0" selected>Natural</option><option value="2">High</option><option value="4">Extra high</option></select></label>
+        </div>
         <div class="speed-label"><label for="speed">Speed</label><output for="speed" id="speed-out">1.00×</output></div>
-        <input type="range" id="speed" min="0.5" max="2" step="0.05" value="1">
+        <input type="range" id="speed" data-setting="speed" min="0.5" max="2" step="0.05" value="1">
         <div class="range-labels"><span>0.5×</span><span>2.0×</span></div>
-        <details class="audio-settings"><summary>Natural delivery</summary>
           <fieldset id="variation-controls" class="variation-controls">
-            <label>Volume variation<select id="volume-variation"><option value="off">Off</option><option value="dip">Gentle dips</option><option value="lift">Louder accents</option><option value="mixed">Mix dips and accents</option></select></label>
-            <label><input type="checkbox" id="repeat-words"> Occasionally repeat a word</label>
-            <label><input type="checkbox" id="slow-phrases"> Slow down selected phrases</label>
-            <button class="subtle" id="shuffle-delivery" disabled>Shuffle variation</button>
+            <label>Volume variation<select id="volume-variation" data-setting="volume-variation"><option value="off">Off</option><option value="dip">Gentle dips</option><option value="lift">Louder accents</option><option value="mixed">Mix dips and accents</option></select></label>
+            <label><input type="checkbox" id="repeat-words" data-setting="repeat-words"> Occasionally repeat a word</label>
+            <label><input type="checkbox" id="slow-phrases" data-setting="slow-phrases"> Slow down selected phrases</label>
+            <button class="subtle" id="shuffle-delivery" data-setting="shuffle-delivery" disabled>Shuffle variation</button>
           </fieldset>
-        </details>
-        <details class="audio-settings"><summary>Volume and fades</summary>
+        <div class="level-controls">
           <div class="speed-label"><label for="volume">Output volume</label><output id="volume-out" for="volume">100%</output></div>
-          <input type="range" id="volume" min="0" max="200" step="5" value="100">
-          <div class="fades"><label>Fade in<select id="fade-in"><option value="0">Off</option><option value="0.25">0.25 s</option><option value="0.5">0.5 s</option><option value="1">1 s</option><option value="2">2 s</option></select></label>
-          <label>Fade out<select id="fade-out"><option value="0">Off</option><option value="0.25">0.25 s</option><option value="0.5">0.5 s</option><option value="1">1 s</option><option value="2">2 s</option></select></label></div>
-        </details>
+          <input type="range" id="volume" data-setting="volume" min="0" max="200" step="5" value="100">
+          <div class="fades"><label>Fade in<select id="fade-in" data-setting="fade-in"><option value="0">Off</option><option value="0.25">0.25 s</option><option value="0.5">0.5 s</option><option value="1">1 s</option><option value="2">2 s</option></select></label>
+          <label>Fade out<select id="fade-out" data-setting="fade-out"><option value="0">Off</option><option value="0.25">0.25 s</option><option value="0.5">0.5 s</option><option value="1">1 s</option><option value="2">2 s</option></select></label></div>
+        </div>
+        <label class="breath-control">Soften breaths filter
+          <select data-setting="breath">
+            <option value="0">Off</option><option value="6">Light · 6 dB</option>
+            <option value="12">Medium · 12 dB</option><option value="18">Strong · 18 dB</option>
+          </select>
+        </label>
         </template>
         <div id="voice-preview-slot">
           <div class="mini-preview">
@@ -312,10 +312,10 @@
         </div>
         <div id="dialogue-sounds"></div>
         <details class="audio-settings">
-          <summary>Audio effects</summary>
+          <summary>Dialogue pacing and breaths</summary>
           <div class="space-controls">
             <label title="Soften breaths at sentence and line endings">Soften breaths filter
-              <select id="dialogue-breath">
+              <select id="dialogue-breath" data-setting="breath">
                 <option value="0">Off</option><option value="6">Light · 6 dB</option>
                 <option value="12">Medium · 12 dB</option><option value="18">Strong · 18 dB</option>
               </select>
@@ -325,7 +325,10 @@
         <div id="speakers"></div>
       </fieldset>
       <figure id="speaker-preview" hidden><figcaption></figcaption></figure>
-      <button class="primary" id="generate-dialogue">Generate dialogue</button>
+      <div class="actions dialogue-render">
+        <button class="primary" id="generate-dialogue">Generate dialogue</button>
+        <button type="button" id="exchange-preview" class="preview-link" disabled title="Listen to the first change of speaker">Preview exchange</button>
+      </div>
     </section>
     <section id="record-panel" class="card tool-card" hidden>
       <div class="card-head"><h2><i data-icon="mic"></i>Audio recorder</h2><span class="caption-language">Whisper · English</span><button type="button" class="text-action component-reset" data-reset="record">Reset</button></div>
@@ -389,19 +392,7 @@
           <details class="audio-settings" open><summary>Replacement voice settings</summary>
             <p id="match-estimate-note" role="status"></p>
             <button id="match-estimate" class="text-action">Use recording estimates</button>
-            <div id="match-delivery">
-              <details class="audio-settings">
-                <summary>Audio effects</summary>
-                <div class="space-controls">
-                  <label title="Soften breaths at sentence and caption endings">Soften breaths filter
-                    <select id="match-breath">
-                      <option value="0">Off</option><option value="6">Light · 6 dB</option>
-                      <option value="12">Medium · 12 dB</option><option value="18">Strong · 18 dB</option>
-                    </select>
-                  </label>
-                </div>
-              </details>
-            </div>
+            <div id="match-delivery"></div>
             <p>Faster speech can leave a pause at the end of a caption. Longer lines speed up to fit.</p>
           </details>
           <div id="record-sounds"></div>
@@ -441,43 +432,11 @@
         <span id="download-size"></span>
       </div>
       <p id="download-status" role="status"></p>
-    </details>
-    <details id="studio-help" class="audio-settings">
-      <summary>Help</summary>
-      <dl>
-        <dt>Install the studio and work offline</dt>
-        <dd>Use your browser’s install option, or choose <strong>Share → Add to Home Screen</strong> on iPhone or iPad. On its first online launch, the installed app downloads Heart, Alloy, Fable and Whisper for offline use. Manage these files under <strong>Download for offline use</strong>. <span id="offline-status" role="status"></span></dd>
-        <dt>Create a voiceover</dt>
-        <dd>In <strong>Text to speech</strong>, paste or import up to 60,000 characters. Edit or delete the <code>[pause 2s]</code> markers to change the silence. <strong>Generate voiceover</strong> processes long scripts in sections and exports one continuous WAV with timed captions.</dd>
-        <dt>Change emotion within a line</dt>
-        <dd>Type <code>[emotion h</code> with autocomplete on to insert <code>[emotion happy 80%] [emotion off]</code>. Edit the percentage from 0% to 100%, or omit it to use the voice’s selected intensity. Write the words to say cheerfully between the tags. After the closing tag, the voice resumes its selected emotion. In Dialogue, place both tags inside the speaker’s line.</dd>
-        <dt>Make a voice sound like a phone or radio</dt>
-        <dd>Under <strong>Audio effects → Filter</strong>, choose <strong>Phone call</strong>, <strong>Walkie-talkie</strong> or <strong>Intercom</strong>. For a custom cutoff, choose <strong>High-pass</strong> to reduce bass or <strong>Low-pass</strong> to soften treble. To filter one phrase, write <code>[filter phone]Hello?[filter off]</code>. With script autocomplete on, type <code>[filter w</code> to insert <code>[filter walkie-talkie] [filter off]</code>, then type your line between the markers. Each filter has the same shortcut using its first letter.</dd>
-        <dt>Reduce noise in pauses</dt>
-        <dd>Under <strong>Audio effects → Noise gate / expander</strong>, choose <strong>Expander</strong> to lower quiet room noise or <strong>Gate</strong> to mute it during detected pauses. For an existing recording, select <strong>Apply to recording</strong>. Both modes keep the original timing.</dd>
-        <dt>Add echo, reverb and saturation</dt>
-        <dd>Open <strong>Audio effects</strong> in voice settings, a dialogue speaker’s card, or a sound cue’s mix. Choose <strong>Echo</strong> or <strong>Reverb</strong> from <strong>Filter</strong> and adjust <strong>Filter strength</strong>. For one phrase, write <code>[filter echo medium]Hello[filter off]</code> or <code>[filter reverb light]Hello[filter off]</code>. Use <code>light</code>, <code>medium</code> or <code>strong</code>. Leaving out the strength uses Medium. Choose <strong>Tape</strong> for gentle peak rounding or <strong>Tube</strong> for a warmer tone. Use <code>[saturation tape]</code> or <code>[saturation tube]</code> before a phrase and <code>[saturation off]</code> after it. You can combine saturation with echo and reverb. In Dialogue, place the markers inside the speaker’s line. In a replacement voiceover, place them inside the caption. For recorded or imported audio, choose the effects and select <strong>Apply to recording</strong>.</dd>
-        <dt>Autocomplete script markers</dt>
-        <dd>Use the <strong>Autocomplete</strong> checkbox in either script to turn shortcuts on or off for both editors. Type <code>[=</code> for a two-second pause. Type the start of a cue such as <code>[o</code> for <code>[outro]</code>. Once the prefix matches one cue, press Tab to accept the selected ending or keep typing. Type <code>{</code> and the first letter of a caption to add pronunciation brackets. Finish the caption, then press Tab to enter its pronunciation and Tab again to continue the script.</dd>
-        <dt>Choose how a word is pronounced</dt>
-        <dd>Write <code>{WHS(double you, aitch, ess)}</code> in a script. The voice says “double you, aitch, ess” and the caption shows “WHS”. Put sentence punctuation after the closing brace.</dd>
-        <dt>Use international English voices</dt>
-        <dd>The first preview or generation with a VCTK voice downloads a 145 MB model and a 4 MB pronunciation dictionary from the studio. All 14 voices share these files.</dd>
-        <dt>Write a dialogue</dt>
-        <dd>In <strong>Dialogue</strong>, start each speaker’s turn on a new line, such as <code>[Alex:] Welcome!</code> Choose a voice for each speaker and select <strong>Preview sample</strong> to hear their first line.</dd>
-        <dt>Replace one line of dialogue</dt>
-        <dd>Edit the line in the conversation script and leave the cursor on it. Choose <strong>Preview line</strong> to hear that turn with its speaker settings. After the full dialogue has been generated, <strong>Regenerate line</strong> updates the WAV and caption timings. Choose <strong>Add line</strong> to start a turn after the current line, edit its speaker and text, then choose <strong>Insert into audio</strong>. You can also type a new line anywhere in the script. To delete a turn and its captions, put the cursor on it and choose <strong>Remove line</strong>.</dd>
-        <dt>Add music or a sound effect</dt>
-        <dd>Open <strong>Music and sound effects</strong>, choose a cue such as <code>[thunder]</code>, and set its volume and fades. Place the cursor in your script and select <strong>Insert cue</strong>. To use your own clip, choose <strong>Add a new cue…</strong> and then <strong>Upload audio</strong>.</dd>
-        <dt>Caption or revoice a recording</dt>
-        <dd>Under <strong>Record audio</strong>, record a take or open an audio file. Once transcription finishes, select <strong>Edit audio</strong> to find word and sound timings and open <strong>Script to keep</strong>, or <strong>Review captions</strong> to edit the caption text. To hear those edits in a new voice, choose a replacement voice under <strong>Match recording timing</strong> and preview the first caption before generating the full track.</dd>
-        <dt>Export or save your work</dt>
-        <dd>Use <strong>Export audio</strong> for a WAV or <strong>Export captions</strong> for SRT or VTT. In <strong>Audiobook Project</strong>, choose <strong>Save</strong> to save in this browser and download a JSON copy. Choose <strong>Save and Close</strong> to return to standalone work, or <strong>Download / Publish</strong> to choose a full audiobook ZIP or a chapters ZIP.</dd>
-      </dl>
+      <p id="offline-status" role="status"></p>
     </details>
     </div>
     <section id="downloads-page" aria-labelledby="downloads-heading" hidden>
-      <header class="page-head project-heading"><div><h1 id="downloads-heading" tabindex="-1">Downloads</h1><p id="download-project-name"></p></div><button id="back-to-project" class="secondary">Back to audiobook</button></header>
+      <header class="page-head project-heading"><div><h1 id="downloads-heading" tabindex="-1">Downloads</h1><p id="download-project-name"></p></div><div class="actions"><a class="secondary help-link" href="./help.html" target="_blank" rel="noopener" title="Open Help in a new tab"><i data-icon="help"></i>Help</a><button id="back-to-project" class="secondary">Back to audiobook</button></div></header>
       <div class="download-grid">
       <section class="card project-package"><div><h2><i data-icon="pages"></i>Full audiobook</h2>
         <p>Includes the audiobook JSON, scripts, and each page’s available audio and captions.</p></div>
@@ -549,7 +508,7 @@
     </section>
     <footer>
       <div>
-        <p>Sano Local.TTS by <a href="https://github.com/dskhanal" target="_blank" rel="noopener noreferrer">@dskhanal</a> · <a href="https://github.com/dskhanal/SanoLocalTTS" target="_blank" rel="noopener noreferrer">Source on GitHub</a></p>
+        <p>Sano Local.TTS by <a href="https://github.com/dskhanal" target="_blank" rel="noopener noreferrer">@dskhanal</a> · <a href="https://github.com/dskhanal/SanoLocalTTS" target="_blank" rel="noopener noreferrer">Source on GitHub</a> · <a href="./help.html" target="_blank" rel="noopener">Studio help</a></p>
         <p class="footer-privacy"><i data-icon="shield"></i>Audio is processed on your device.</p>
       </div>
       <div>
@@ -563,6 +522,22 @@
       </div>
     </footer>
   </main>
+  <dialog id="sano-dialog" aria-labelledby="sano-heading">
+    <header>
+      <span class="sano-mark"><i data-icon="spark"></i></span>
+      <h2 id="sano-heading">Ask Sano</h2>
+      <button type="button" id="sano-reset" class="text-action" hidden>New search</button>
+      <button type="button" id="sano-close" aria-label="Close Ask Sano"><i data-icon="cancel"></i></button>
+    </header>
+    <form role="search" aria-label="Studio search" autocomplete="off" id="sano-form">
+      <i data-icon="search"></i>
+      <input type="search" id="sano-query" placeholder="Ask about a script, voice or tool…" aria-label="Ask about the studio" maxlength="250" autofocus required>
+      <button type="submit" class="primary" aria-label="Search"><i data-icon="arrow"></i></button>
+    </form>
+    <div id="sano-results"></div>
+    <div id="sano-status" role="status" aria-atomic="true"></div>
+    <footer><i data-icon="shield"></i>Questions stay in this tab and clear when you close.<a class="sano-help-link" href="./help.html" target="_blank" rel="noopener">Browse Help</a></footer>
+  </dialog>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
-import { xsanoControls } from './xsano-controls.js';
+import { setupVoiceSections } from './voice-sections.js';
+import { pacingControls } from './pacing-controls.js';
 import { validSpaceEffects } from './space-effects.js';
-import { spaceControls } from './space-controls.js';
 import { blankScript, narrationPlan, scriptLimit, withDefaultPauses } from './script-delivery.js';
 import { scriptParts, spokenWordCount } from './audio.js';
 import { protectPronunciations } from './pronunciation.js';
@@ -64,6 +64,21 @@ export function dialogueWordCount(script) {
   return count;
 }
 
+// Audition the first change of speaker without rendering opening music, title
+// or silence. Keep any explicit pauses and sound cues between the two lines.
+export function firstExchange(script) {
+  const rows = script.split('\n');
+  let previous;
+  for (const [index, row] of rows.entries()) {
+    const match = dialogueSpeaker(row.trim());
+    if (!match || !scriptParts(match[2]).some(part => part.text)) continue;
+    const speaker = match[1].trim();
+    if (previous && previous.speaker !== speaker) return rows.slice(previous.index, index + 1).join('\n');
+    previous = { index, speaker };
+  }
+  return '';
+}
+
 export function speakerSettings(voice, defaults) {
   return { voice, xsano: defaults.xsano, filterStrength: defaults.filterStrength ?? 0.5, filter: defaults.filter ?? 'off', highPassHz: defaults.highPassHz ?? 150, lowPassHz: defaults.lowPassHz ?? 4500,
     pauseNoise: defaults.pauseNoise ?? 'off', saturation: defaults.saturation ?? 'off', echo: defaults.echo ?? 0, reverb: defaults.reverb ?? 0, emotion: defaults.emotion, intensity: defaults.intensity, pitch: Number(defaults.pitch), speed: Number(defaults.speed) };
@@ -75,6 +90,9 @@ export function validSpeaker(settings) {
 }
 
 export function dialoguePlan(script, speakers, variation, previewSpeaker, allowPauseOnly = false) {
+  // The word-repeat switch belongs to Text to speech. Dialogue shares its
+  // audio controls, but should never inherit an unprompted script edit.
+  if (variation?.repeat) variation = { ...variation, repeat: false };
   const plan = [];
   for (const [index, raw] of script.split('\n').entries()) {
     const line = raw.trim();
@@ -108,10 +126,10 @@ function speakerCard(name, settings, onPreview) {
   card.innerHTML = `
     <legend></legend>
     <label>Voice</label>
-    <div class="expression"></div>
-    <label>Vocal pitch</label>
-    <label>Speed <output></output></label>
-    <details class="audio-settings"><summary>Audio effects</summary><div class="space-controls"></div></details>
+    <div class="speaker-settings">
+      <div class="tone-controls"><div class="expression"></div><label>Vocal pitch</label></div>
+      <label>Speed <output></output></label>
+    </div>
     <button type="button" class="preview-link">Preview sample</button>`;
   card.querySelector('legend').textContent = name;
   const [voiceLabel, pitchLabel, speedLabel] = card.querySelectorAll('label');
@@ -125,9 +143,6 @@ function speakerCard(name, settings, onPreview) {
     return input;
   }
   const voice = addControl('voice', voiceLabel);
-  const xsano = xsanoControls(voice, card.querySelector('.space-controls'));
-  xsano.restore(settings.xsano);
-  xsano.panel.oninput = () => { settings.xsano = xsano.settings(); };
   voice.onchange = () => { settings.voice = voice.value; };
   const emotion = expressionControls(card.querySelector('.expression'), () => Object.assign(settings, emotion.settings()));
   card.querySelector('.emotion').setAttribute('aria-label', 'Emotion for ' + name);
@@ -143,11 +158,14 @@ function speakerCard(name, settings, onPreview) {
     speed.setAttribute('aria-valuetext', text);
   };
   speed.oninput();
-  const effectRow = card.querySelector('.space-controls');
-  const effects = spaceControls(effectRow, ' for ' + name);
+  const shared = document.getElementById('dialogue-breath').closest('details');
+  const { effects, xsano, groups, refresh } = setupVoiceSections(card.querySelector('.speaker-settings'), voice, ' for ' + name, shared);
+  xsano.restore(settings.xsano);
   effects.restore(settings);
-  effectRow.onchange = () => Object.assign(settings, effects.settings());
-  const preview = card.querySelector('button');
+  refresh();
+  groups.oninput = () => { settings.xsano = xsano.settings(); };
+  groups.onchange = () => Object.assign(settings, effects.settings());
+  const preview = card.querySelector('.preview-link');
   preview.setAttribute('aria-label', 'Preview sample for ' + name);
   preview.onclick = () => onPreview(name);
   return card;
@@ -160,6 +178,8 @@ export function setupDialogue(editor, list, getDefaults, onPreview, onEdit) {
   const panel = document.getElementById('dialogue-panel');
   const theme = document.getElementById('dialogue-theme');
   const breath = document.getElementById('dialogue-breath');
+  const pacing = pacingControls(breath.closest('.space-controls'), true);
+  breath.closest('details').addEventListener('input', onEdit);
   const starter = document.getElementById('dialogue-sample');
   for (const [id, entry] of Object.entries(dialogueThemes)) theme.add(new Option(entry.label, id));
   function applyTheme(id) {
@@ -176,6 +196,7 @@ export function setupDialogue(editor, list, getDefaults, onPreview, onEdit) {
       if (match) names.add(match[1].trim());
     }
     const next = [...names];
+    document.getElementById('exchange-preview').disabled = names.size < 2;
     if (next.length === activeNames.length && next.every((name, i) => name === activeNames[i])) return;
     activeNames = next;
     const available = new Set(voiceIds);
@@ -216,10 +237,11 @@ export function setupDialogue(editor, list, getDefaults, onPreview, onEdit) {
   return {
     snapshot() {
       const speakers = activeNames.map(name => [name, { ...assignments.get(name) }]);
-      return { theme: theme.value, breathDb: Number(breath.value), script: editor.value, speakers: Object.fromEntries(speakers) };
+      return { theme: theme.value, pacing: pacing.settings(), breathDb: Number(breath.value), script: editor.value, speakers: Object.fromEntries(speakers) };
     },
     restore(value) {
       breath.value = String(value?.breathDb ?? 0);
+      pacing.restore(value?.pacing);
       applyTheme(value?.theme ?? defaultDialogueTheme);
       setScript(value?.script ?? blankScript);
       list.replaceChildren();

@@ -129,15 +129,29 @@ function update() {
   cancel.hidden = !controller;
 }
 
-async function readLibrary() {
-  stored.clear();
+async function cachedAssets() {
+  const present = new Set();
   for (const name of Object.values(modelCaches)) {
     if (!await caches.has(name)) continue;
     const cache = await caches.open(name);
     for (const request of await cache.keys()) {
-      if (catalog.get(request.url)?.cache === name) stored.add(request.url);
+      if (catalog.get(request.url)?.cache === name) present.add(request.url);
     }
   }
+  return present;
+}
+
+// Look at the actual files, including shared packs and voices used in previews.
+// This does not change the download selection or claim any cached models.
+export async function offlineVoiceIds() {
+  const present = await cachedAssets();
+  return new Set([...tools].filter(([, assets]) => assets.every(asset => present.has(asset.url))).map(([id]) => id));
+}
+
+async function readLibrary() {
+  const present = await cachedAssets();
+  stored.clear();
+  for (const url of present) stored.add(url);
   saved = new Set(JSON.parse(localStorage.getItem(libraryKey) ?? '[]').filter(id => tools.has(id)));
   // Earlier versions only stored files. Preserve every previously available
   // speaker in an unclaimed shared pack, and any identifiable Kokoro profile.

@@ -79,7 +79,8 @@ function* breathCues(track, rate) {
     for (const cue of track.cues) if (cue.breathEnd) yield cue;
     return;
   }
-  let lineEnd = 0, cueIndex = 0;
+  let lineEnd = track.prefixFrames ?? 0;
+  let cueIndex = track.cues.length && Math.round(track.cues[0].start * rate) < lineEnd ? 1 : 0;
   for (const line of track.lines) {
     lineEnd += line.frames;
     const first = cueIndex;

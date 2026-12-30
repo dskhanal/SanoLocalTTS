@@ -1,4 +1,4 @@
-/* global lesson */
+/* global lesson, scriptFinder */
 (() => {
   const el = id => document.getElementById(id);
   const audio = el('audio');
@@ -556,8 +556,28 @@
       .sort((a,b) => b.hits - a.hits || b.score - a.score || a.index - b.index);
     const nav = el('nav');
     nav.classList.toggle('searching', Boolean(query));
-    nav.replaceChildren(...ranked.map(result => chapterButtons[result.index]));
-    el('search-results').textContent = query && !ranked.length ? 'No matching chapters' : '';
+    const finder = scriptFinder(query);
+    nav.replaceChildren(...ranked.map(({ index }) => {
+      const button = chapterButtons[index];
+      button.querySelector('.script-hit')?.remove();
+      button.removeAttribute('aria-describedby');
+      if (query) {
+        const text = lesson.chapters[index].text;
+        const term = terms.find(word => searchIndex[index].body.includes(word));
+        const range = finder.find(text, true)[0] ?? (term && scriptFinder(term).find(text, true)[0]);
+        if (range) {
+          const excerpt = document.createElement('small');
+          excerpt.className = 'script-hit';
+          excerpt.id = 'script-hit-' + index;
+          finder.highlight(excerpt, text, range);
+          button.lastElementChild.append(excerpt);
+          button.setAttribute('aria-describedby', excerpt.id);
+        }
+      }
+      return button;
+    }));
+    el('search-results').textContent = !query ? '' : !ranked.length ? 'No matching chapters' :
+      ranked.length + (ranked.length === 1 ? ' matching chapter' : ' matching chapters');
   }
   function clearSearch() {
     reporter?.search();

@@ -1,0 +1,68 @@
+.help-page .top-inner { height: auto }
+.help-page .brand { margin-right: auto }
+#return-studio { font-size: 13px; min-height: 34px; padding: 6px 12px }
+#return-studio svg { transform: rotate(180deg); width: 16px }
+.help-intro {
+  display: grid; grid-template-columns: 2fr 3fr; gap: 24px; align-items: center;
+  padding: 35px clamp(20px, 4vw, 52px); margin: 30px 0; border-radius: 16px;
+  background: var(--console); color: white
+}
+.help-intro h1 span { color: var(--highlight) }
+.help-lookup { min-width: 0 }
+#help-form {
+  display: flex; align-items: center; gap: 12px; border-radius: 10px;
+  color: var(--muted); background: var(--paper); padding: 0 13px 0 17px
+}
+#help-form:focus-within { outline: 2px solid var(--highlight); outline-offset: 3px }
+#help-query { min-width: 0; width: 100%; padding: 14px 0; font-size: 16px; border: none; outline: none; background: transparent; color: var(--ink) }
+#help-query::placeholder { color: var(--muted) }
+#help-query::-webkit-search-cancel-button { display: none }
+#help-form kbd { font: 13px var(--mono); border: 1px solid var(--line); border-radius: 5px; padding: 3px 7px }
+#clear-help { width: 28px; height: 28px; background: var(--soft); border-radius: 6px }
+#clear-help:not([hidden]) + kbd { display: none }
+#help-shortcuts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 15px; margin-top: 13px; font-size: 13px }
+#help-shortcuts span { color: var(--highlight); font-weight: 600 }
+#help-shortcuts a { color: inherit; text-underline-offset: 3px; text-decoration-color: #ffffff70 }
+#help-shortcuts a:is(:hover,:focus-visible) { color: var(--highlight) }
+.help-layout { display: grid; align-items: start; gap: 28px; grid-template-columns: 264px minmax(0, 1fr); padding-bottom: 48px }
+.help-nav label { display: block; color: var(--muted); font-weight: 650; font-size: 12px; text-transform: uppercase; letter-spacing: .085em; padding: 8px 12px 12px }
+#category-select { display: none }
+#category-links { display: grid; gap: 3px }
+#category-links a { display: flex; gap: 12px; align-items: center; text-decoration: none; padding: 10px 12px; font-size: 14px; color: var(--ink); border-radius: 8px }
+#category-links svg { color: var(--accent-ink) }
+#category-links a:hover { background: var(--soft) }
+#category-links a[aria-current] { color: var(--accent-ink); background: var(--selected); font-weight: 650 }
+.help-guides { padding: 0 clamp(20px, 3vw, 36px) 12px }
+.help-guides header { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 24px 0 20px }
+.help-guides h2 { font-size: clamp(21px, 2vw, 26px); margin: 0 }
+#result-count { font: 12px var(--mono); white-space: nowrap; color: var(--muted) }
+#help-articles details { border-top: 1px solid var(--line); scroll-margin: 20px }
+#help-articles summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 16px; justify-content: space-between; padding: 18px 0; font-size: 16px; line-height: 1.45; font-weight: 570 }
+#help-articles summary::-webkit-details-marker { display: none }
+#help-articles summary::after { content: '+'; color: var(--accent); font-size: 22px; font-weight: 450; line-height: 1 }
+#help-articles details[open] summary::after { content: '−' }
+#help-articles details[open] summary, #help-articles summary:hover { color: var(--accent-ink) }
+#help-articles small { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px }
+#help-articles p, #empty-help p { line-height: 1.75; margin: -4px 0 21px; max-width: 74ch; overflow-wrap: anywhere }
+#help-articles strong { font-weight: 650 }
+#help-articles code { color: var(--accent-ink); background: var(--soft); font: .91em var(--mono); padding: .13em .28em; border-radius: 4px; box-decoration-break: clone }
+#empty-help { padding: 12px 0 }
+@media (min-height: 700px) and (min-width: 841px) {
+  .help-nav { position: sticky; top: 18px }
+}
+@media (max-width: 840px) {
+  .help-intro, .help-layout { grid-template-columns: minmax(0,1fr); gap: 17px }
+  .help-intro { margin: 20px 0; padding-block: 25px }
+  .help-nav label { padding: 0 0 6px }
+  #category-select { display: block; width: 100%; background: var(--paper); font-size: 16px }
+  #category-links, #help-form kbd { display: none }
+}
+@media (max-width: 520px) {
+  .help-intro { padding: 20px 16px }
+  #help-form { gap: 8px; padding-inline: 10px }
+  #help-shortcuts span { display: none }
+  #help-shortcuts { gap: 9px 13px }
+  #help-query { font-size: 16px; padding-block: 11px }
+  .help-guides { padding-inline: 17px }
+  #help-articles summary { font-size: 15px }
+}

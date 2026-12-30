@@ -1,14 +1,17 @@
 import {phonemize as espeak} from 'phonemizer';
 import {XSanoVoiceRuntime,normaliseClearText} from './model/xsano-runtime.mjs';
 import {applyAgeEffect,pitchPreservingLength,AGE_PRESETS} from './model/age-effect.mjs';
-import {DELIVERY_MODES,HANDOVER_SECONDS,trimTakeEdges,shapeProsody,classifyPhrase,autoHandover} from './prosody.mjs';
+import {DELIVERY_MODES,HANDOVER_SECONDS,trimTakeEdges} from './prosody.mjs';
 import {SR,DEFAULT} from './shared.mjs';
 export {SR,DEFAULT,wavBuffer} from './shared.mjs';
 const EMOTIONS={Neutral:[0,1,0,0],Calm:[-1.6,.86,-3.5,-.18],Cheerful:[2,1.08,2,.16],Serious:[-2.8,.94,-1,.12],Excited:[3,1.18,3.5,.32]};
 const FILTERS={off:[0,0],phone:[300,3400],'walkie-talkie':[550,2400],intercom:[180,5000],'high-pass':[150,0],'low-pass':[0,4500],echo:[0,0],reverb:[0,0]};
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export function validate(values={}){
- const o={...DEFAULT,...values},ranges={deliveryStrength:[0,100],speed:[.5,2],pitch:[-4,4],ageIntensity:[0,100],shake:[0,100],intensity:[0,100],filterStrength:[0,1],highPassHz:[20,10000],lowPassHz:[100,11000],echo:[0,1],reverb:[0,1],volume:[0,200],fadeIn:[0,2],fadeOut:[0,2]};
+ const o={...DEFAULT,...values};
+ // Earlier studio versions saved this per voice. Keep those projects playable.
+ if(o.delivery==='conversation')o.delivery='standard';
+ const ranges={deliveryStrength:[0,100],speed:[.5,2],pitch:[-4,4],ageIntensity:[0,100],shake:[0,100],intensity:[0,100],filterStrength:[0,1],highPassHz:[20,10000],lowPassHz:[100,11000],echo:[0,1],reverb:[0,1],volume:[0,200],fadeIn:[0,2],fadeOut:[0,2]};
  for(const [k,[a,b]] of Object.entries(ranges)){o[k]=Number(o[k]);if(!Number.isFinite(o[k])||o[k]<a||o[k]>b)throw Error(k+' must be '+a+'–'+b);}
  if(!DELIVERY_MODES.includes(o.delivery)||!['A','B'].includes(o.voice)||!Object.hasOwn(AGE_PRESETS,o.age)||!Object.hasOwn(EMOTIONS,o.emotion)||!Object.hasOwn(FILTERS,o.filter)||!['off','tape','tube'].includes(o.saturation)||!['off','gate','expander'].includes(o.pauseNoise))throw Error('Invalid voice or effect preset');
  return o;
@@ -61,11 +64,10 @@ function biquad(x,hz,high){
  for(let i=0;i<x.length;i++){const z=b0*x[i]+b1*x1+b2*x2-a1*y1-a2*y2;y[i]=z;x2=x1;x1=x[i];y2=y1;y1=z;}
  return y;
 }
-export function applyEffects(raw,values,text=''){
+export function applyEffects(raw,values){
  const o=validate(values),e=expression(o);
  let x=applyAgeEffect(raw,SR,o);
  if(e.pitch)x=pitchPreservingLength(x,SR,e.pitch);
- if(o.delivery==='conversation'&&o.deliveryStrength>0)x=shapeProsody(x,SR,text,o.deliveryStrength);
  if(e.bright){const high=biquad(x,1800,true),g=10**(e.bright/20)-1;for(let i=0;i<x.length;i++)x[i]+=g*high[i];}
  if(e.emphasis){let en=0,mean=0;const env=new Float32Array(x.length);for(let i=0;i<x.length;i++){en=.996*en+.004*x[i]*x[i];env[i]=Math.sqrt(en);mean+=env[i];}mean/=Math.max(1,x.length);for(let i=0;i<x.length;i++)x[i]*=1+e.emphasis*clamp(env[i]/(mean+1e-6)-.65,-.4,1.5);}
  if(o.pauseNoise!=='off'){let en=0;for(let i=0;i<x.length;i++){en=.998*en+.002*x[i]*x[i];let g=clamp((Math.sqrt(en)-.003)/.009,0,1);if(o.pauseNoise==='expander')g=.25+.75*g;x[i]*=g;}}
@@ -101,31 +103,26 @@ export class Bench{
   return {audio,cached:false};
  }
  async render(text,values={},progress=()=>{},isCancelled=()=>false){
-  const started=performance.now(),o=validate(values),segments=parseScript(text,o),blocks=[],meta=[],timeline=[],warnings=[];let length=0,cached=0,inferences=0,prior=null,explicitGap=false,trimmedSamples=0,autoGapSamples=0;
+  const started=performance.now(),o=validate(values),segments=parseScript(text,o),blocks=[],meta=[],timeline=[],warnings=[];let length=0,cached=0,inferences=0,trimmedSamples=0;
   const gap=(seconds,kind,choice)=>{const n=Math.round(seconds*SR);if(n<=0)return;timeline.push({kind,startSample:length,endSample:length+n,seconds:n/SR,...(choice?{choice}: {})});blocks.push(new Float32Array(n));length+=n;};
   for(const [si,seg] of segments.entries()){
-   if(isCancelled())throw Error('Cancelled');if(seg.pause!==undefined){gap(seg.pause,seg.kind||'explicit-pause',seg.handover);explicitGap=true;continue;}
+   if(isCancelled())throw Error('Cancelled');if(seg.pause!==undefined){gap(seg.pause,seg.kind||'explicit-pause',seg.handover);continue;}
    const parts=await this.chunks(seg.text,seg.settings.clear);progress({stage:'synthesizing',segment:si+1,total:segments.length,chunks:parts.length});
    for(const [pi,p] of parts.entries()){
     if(isCancelled())throw Error('Cancelled');progress({stage:'synthesizing',segment:si+1,total:segments.length,chunk:pi+1,chunks:parts.length,spoken:p.spoken});
-    const opts={...seg.settings},kind=classifyPhrase(p.spoken),natural=opts.delivery!=='standard'&&opts.deliveryStrength>0;
-    // Only modest phrase-level rate differences; the user's speed remains the reference.
-    if(opts.delivery==='conversation'&&opts.deliveryStrength>0){const w=opts.deliveryStrength/100;const factor=kind==='acknowledgement'?1+.07*w:kind==='explanation'?1-.035*w:kind==='reaction'?1+.03*w:1;opts.speed=clamp(opts.speed*factor,.5,2);}
+    const opts=seg.settings,tidy=opts.delivery==='tidy'&&opts.deliveryStrength>0;
     const r=await this.raw(p.phonemes,opts);if(isCancelled())throw Error('Cancelled');if(r.cached)cached++;else inferences++;
-    const next={text:p.spoken,voice:opts.voice};
-    if(opts.delivery==='conversation'&&opts.deliveryStrength>0&&prior&&!explicitGap){const g=autoHandover(prior,next,'normal',opts.deliveryStrength);autoGapSamples+=Math.round(g*SR);gap(g,'auto-handover');}
-    const trimmed=natural?trimTakeEdges(r.audio,SR,opts.deliveryStrength):{audio:r.audio,lead:0,tail:0};trimmedSamples+=trimmed.lead+trimmed.tail;
-    const audio=applyEffects(trimmed.audio,opts,p.spoken);
+    const trimmed=tidy?trimTakeEdges(r.audio,SR,opts.deliveryStrength):{audio:r.audio,lead:0,tail:0};trimmedSamples+=trimmed.lead+trimmed.tail;
+    const audio=applyEffects(trimmed.audio,opts);
     const startSample=length,endSample=length+audio.length;
-    meta.push({text:seg.text,spoken:p.spoken,phonemes:p.phonemes,start:startSample/SR,end:endSample/SR,startSample,endSample,voice:opts.voice,age:opts.age,cached:r.cached,delivery:opts.delivery,phraseType:kind,trimmedLead:trimmed.lead,trimmedTail:trimmed.tail,effectiveSpeed:expression(opts).speed});
+    meta.push({text:seg.text,spoken:p.spoken,phonemes:p.phonemes,start:startSample/SR,end:endSample/SR,startSample,endSample,voice:opts.voice,age:opts.age,cached:r.cached,delivery:opts.delivery,trimmedLead:trimmed.lead,trimmedTail:trimmed.tail,effectiveSpeed:expression(opts).speed});
     timeline.push({kind:'speech',startSample,endSample,voice:opts.voice,text:p.spoken});
-    blocks.push(audio);length=endSample;prior=next;explicitGap=false;
+    blocks.push(audio);length=endSample;
    }
   }
   const x=new Float32Array(length);let at=0;for(const b of blocks){x.set(b,at);at+=b.length;}
-  if(o.delivery==='conversation'&&o.deliveryStrength>0){let peak=0;for(const v of x)peak=Math.max(peak,Math.abs(v));if(peak>.88)for(let i=0;i<x.length;i++)x[i]*=.88/peak;}
   fade(x,o);if(!length)throw Error('No speech generated');
   if(o.speed>1.5)warnings.push('Very fast speech can lose words; verify critical numbers.');
-  return {audio:x,meta,timeline,deliveryStats:{trimmedSamples,autoGapSamples,trimmedSeconds:trimmedSamples/SR,autoGapSeconds:autoGapSamples/SR},seconds:length/SR,ms:performance.now()-started,cached,inferences,warnings,settings:o};
+  return {audio:x,meta,timeline,deliveryStats:{trimmedSamples,trimmedSeconds:trimmedSamples/SR},seconds:length/SR,ms:performance.now()-started,cached,inferences,warnings,settings:o};
  }
 }

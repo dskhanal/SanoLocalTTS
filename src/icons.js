@@ -1,4 +1,10 @@
 const paths = {
+  help: '<circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4.8 2.4c-1.3.9-1.8 1.4-1.8 2.6m0 3h.01"/>',
+  palette: '<path d="M12 2a10 10 0 1 0 0 20c2 0 2.8-1.6 1.8-3.1-1.1-1.8.2-3.9 2.4-3.9H18c2.5 0 4-1.6 4-4C22 6.1 17.2 2 12 2Z"/><circle cx="6.8" cy="12.5" r=".8"/><circle cx="9" cy="7.6" r=".8"/><circle cx="14.1" cy="6.8" r=".8"/><circle cx="17.8" cy="10.2" r=".8"/>',
+  search: '<circle cx="10" cy="10" r="6.5"/><path d="m15 15 5.5 5.5"/>',
+  pace: '<path d="M3 18a10 10 0 1 1 18 0M12 14l4-5"/><circle cx="12" cy="14" r="1.5"/>',
+  character: '<circle cx="12" cy="8" r="4"/><path d="M4 20v-1a6 6 0 0 1 6-5h4a6 6 0 0 1 6 5v1"/>',
+  arrow: '<path d="M4 12h16m-6-6 6 6-6 6"/>',
   dialogue: '<path d="M3 3h13v9H8l-5 4zM19 7h2v13l-5-3h-5v-2"/>',
   pages: '<rect x="7" y="6" width="14" height="15" rx="2"/><path d="M4 17H3V3h13v1"/>',
   mic: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-4 0h8"/>',

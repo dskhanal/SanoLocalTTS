@@ -13,6 +13,11 @@ const effectMarker = new RegExp(audioEffectMarker.source + '|' + emotionMarker.s
 
 const scriptMarkers = new RegExp(effectMarker.source + '|' + /\[pause\s+(?<pause>\d+(?:\.\d+)?)s\]|\[(?<sound>[a-z][a-z0-9-]*)\]|\.{3,}|…+/.source, 'gi');
 
+// Leave editor offsets intact when searching through pauses and effects.
+export function maskScriptMarkers(script) {
+  return script.replace(scriptMarkers, marker => marker.startsWith('[') ? ' '.repeat(marker.length) : marker);
+}
+
 function captionWithoutEffects(text) {
   const masked = protectPronunciations(text);
   if (masked.text.search(effectMarker) === -1) return text;

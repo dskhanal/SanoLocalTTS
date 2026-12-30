@@ -1,7 +1,7 @@
 import { applySpaceEffects, markedEffects } from './space-effects.js';
 import { narrationBuffer } from './narration-buffer.js';
 import { applyExpression, fitDuration, softenSpeechEdges } from './voice-effects.js';
-import { delivery } from './expression.js';
+import { performanceFor, paceSpeech, spacingFrames } from './speech-pacing.js';
 import { soundLoader } from './sound-samples.js';
 import { scriptCaption, scriptParts, sentencePhrases, wavBlob, waveform } from './audio.js';
 import { phraseSpeed, shapeVolume, varyPhrases } from './script-delivery.js';
@@ -9,7 +9,7 @@ import { phraseSpeed, shapeVolume, varyPhrases } from './script-delivery.js';
 import { resample } from './resample.js';
 
 export async function renderMatched(loadEngine, settings, progress) {
-  const { voice, cues, preview, speed = 1, pitch = 0, emotion, intensity, variation } = settings;
+  const { voice, cues, preview, speed = 1, pitch = 0, variation } = settings;
   // Plan variation against the full transcript so the preview gets the same word repeats and accents.
   const loadSound = soundLoader(settings.sounds, settings.soundMixes);
   const groups = cues.map((cue, index) => scriptParts(cue.text, true).flatMap(part =>
@@ -44,12 +44,14 @@ export async function renderMatched(loadEngine, settings, progress) {
         parts.push({ samples, sound: true });
         continue;
       }
-      const profile = delivery(phrase.emotion ?? emotion, phrase.intensity ?? intensity);
+      const performance = performanceFor(phrase, settings, settings.pacing);
+      const { profile } = performance;
       engine ??= await loadEngine(voice);
       const audio = await engine.generate(phrase.text, { voice, xsano: settings.xsano, speed: phraseSpeed(speed * profile.pace, phrase) });
       if (!audio.audio.length) throw new Error('No speech returned for caption ' + (index + 1) + '.');
       const voiced = applyExpression(audio.audio, audio.sampling_rate, profile, pitch);
-      const samples = softenSpeechEdges(resample(shapeVolume(voiced, phrase.swell), audio.sampling_rate, rate), rate);
+      const paced = paceSpeech(voiced, audio.sampling_rate, performance, true);
+      const samples = softenSpeechEdges(resample(shapeVolume(paced.samples, phrase.swell), audio.sampling_rate, rate), rate);
       parts.push({ samples, effects: phrase.effects, sentenceEnd: phrase.sentenceEnd });
       speechFrames += samples.length;
     }
@@ -107,7 +109,7 @@ export async function renderNarration(loadEngine, plan, settings, progress) {
     const label = settings.speakers ? 'Generating dialogue…' : 'Generating narration…';
     const fixedRate = settings.speakers || plan.some(part => part.sound) ? 24000 : 0;
     const loadSound = soundLoader(settings.sounds, settings.soundMixes);
-    let rate = fixedRate, completed = 0, pendingPause = 0;
+    let rate = fixedRate, completed = 0, pendingPause = 0, previous;
 
     async function appendPause() {
       if (pendingPause) await buffer.append(Math.round(pendingPause * rate));
@@ -116,24 +118,38 @@ export async function renderNarration(loadEngine, plan, settings, progress) {
 
     for (const part of plan) {
       if ('pause' in part) {
+        previous = undefined;
         pendingPause += part.pause;
         continue;
       }
       progress(label, completed, total, unit);
       let samples, caption;
       if (part.sound) {
+        previous = undefined;
         samples = await loadSound(part.sound, part.effects);
         caption = '[' + part.sound + ']';
       } else {
         const voiceSettings = part.speakerSettings ?? settings;
-        const { voice, speed, pitch = 0, emotion, intensity } = voiceSettings;
-        const profile = delivery(part.emotion ?? emotion, part.intensity ?? intensity);
+        const { voice, speed, pitch = 0 } = voiceSettings;
+        const performance = performanceFor(part, voiceSettings, part.title ? undefined : settings.pacing);
+        const { profile, kind } = performance;
         const engine = await loadEngine(voice);
         const audio = await engine.generate(part.text, { voice, xsano: voiceSettings.xsano, speed: phraseSpeed(speed * profile.pace, part) });
         if (!audio.audio.length) throw new Error('The voice engine returned an empty phrase.');
         rate = fixedRate || audio.sampling_rate;
         const voiced = applyExpression(resample(audio.audio, audio.sampling_rate, rate), rate, profile, pitch);
-        samples = applySpaceEffects(softenSpeechEdges(shapeVolume(voiced, part.swell), rate), rate, markedEffects(voiceSettings, part.effects));
+        const effects = markedEffects(voiceSettings, part.effects);
+        const paced = paceSpeech(voiced, rate, performance, effects.echo || effects.reverb);
+        samples = applySpaceEffects(softenSpeechEdges(shapeVolume(paced.samples, part.swell), rate), rate, effects);
+        if (kind) {
+          const entry = { speaker: part.speaker, kind, quiet: paced.head };
+          const exit = { speaker: part.speaker, kind, quiet: effects.echo || effects.reverb ? 0 : paced.tail };
+          const gap = spacingFrames(previous, entry, settings.pacing, rate);
+          if (gap) await buffer.append(gap);
+          // The line editor needs the measured joins, including in cached previews.
+          if (part.speaker) part.timing = { entry, exit, gap };
+          previous = part.breathEnd ? exit : undefined;
+        } else previous = undefined;
         caption = (part.speaker ? '[' + part.speaker + ':] ' : '') + (part.caption ?? part.text);
       }
       await appendPause();

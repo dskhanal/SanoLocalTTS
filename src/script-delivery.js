@@ -51,6 +51,10 @@ function repeatWord(text, random) {
   return masked.restore(masked.text.slice(0, match.index) + match[0] + ', ' + masked.text.slice(match.index));
 }
 
+export function narrationText(script) {
+  return script.replace(/^\s*\[[^\[\]:\n]{1,60}:\][ \t]*/gm, '');
+}
+
 export function narrationPlan(text, preview = false, variation = defaultVariation) {
   const plan = [];
   for (const part of scriptParts(text)) {

@@ -19,6 +19,13 @@ export function setupMonitor(onTime, onError, getTitle) {
   let objectUrl;
   let frame;
   let ticks = 0;
+  let waveColour;
+  function syncTheme() {
+    waveColour = getComputedStyle(canvas).getPropertyValue('--waveform').trim();
+    draw();
+  }
+  syncTheme();
+  window.addEventListener('studio-theme-change', syncTheme);
 
   link.onclick = event => {
     event.preventDefault();
@@ -49,8 +56,10 @@ export function setupMonitor(onTime, onError, getTitle) {
     const ctx = canvas.getContext('2d');
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = '#71805c';
+    ctx.fillStyle = waveColour;
+    ctx.globalAlpha = .42;
     ctx.fillRect(0, height / 2, width, 0.7);
+    ctx.globalAlpha = 1;
     const columns = Math.max(2, Math.floor(width / 3.7));
     const position = track ? player.currentTime / track.duration : 0;
     for (let i = 0; i < columns; i++) {
@@ -60,11 +69,11 @@ export function setupMonitor(onTime, onError, getTitle) {
       const idle = (.06 + envelope * .93) * (.22 + .78 * Math.abs(Math.sin(i * 8.37) * Math.cos(i * .19)));
       const peak = track ? Math.sqrt(track.peaks[Math.floor(x * (track.peaks.length - 1))]) : idle;
       const size = Math.max(1.5, peak * height * .95);
-      ctx.fillStyle = track && x < position ? '#f1ffd5' : '#bfe782';
+      ctx.fillStyle = track && x < position ? '#f7fafc' : waveColour;
       ctx.fillRect(i * width / columns, (height - size) / 2, 2, size);
     }
     if (track) {
-      ctx.fillStyle = '#e6ffd2';
+      ctx.fillStyle = '#fff';
       ctx.fillRect(Math.min(width - 1, position * width), 2, 1, height - 4);
     }
     const count = width < 420 ? 5 : 9;

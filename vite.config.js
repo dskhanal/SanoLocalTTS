@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { kokoroDirectory, piperDirectory, vctkDirectory, soundDirectory, ampixaDirectory } from './src/voice-models.js';
 
 export default {
+  build: { rollupOptions: { input: ['index.html', 'help.html'] } },
   worker: { format: 'es' },
   plugins: [{
     name: 'studio-model-sizes',
@@ -27,7 +28,7 @@ export default {
     name: 'studio-offline',
     apply: 'build',
     async writeBundle({ dir }) {
-      const publicFiles = ['index.html', 'samples/ice-cube-challenge-audio.json', 'studio.webmanifest', 'studio-icon.png', 'studio-192.png', 'studio-512.png'];
+      const publicFiles = ['index.html', 'help.html', 'samples/ice-cube-challenge-audio.json', 'studio.webmanifest', 'studio-icon.png', 'studio-192.png', 'studio-512.png'];
       const assets = (await readdir(join(dir, 'assets'))).sort().map(file => 'assets/' + file);
       const files = [...publicFiles, ...assets];
       const worker = await readFile(new URL('./scripts/service-worker.js', import.meta.url), 'utf8');

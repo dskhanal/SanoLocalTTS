@@ -1,8 +1,7 @@
 import { filterChoices, filterStrengths, hasFilterStrength, highPassChoices, lowPassChoices } from './audio-filters.js';
 
-export function spaceControls(container, suffix = '') {
+export function spaceControls(container, suffix = '', cleanup = container) {
   const controls = {};
-  const breathLabel = container.firstElementChild;
   const strengths = Object.entries(filterStrengths).map(([name, amount]) => [amount, name[0].toUpperCase() + name.slice(1)]);
   let legacyEcho = 0, legacyReverb = 0;
   const modes = [['off', 'Off'], ['tape', 'Tape'], ['tube', 'Tube']];
@@ -14,15 +13,16 @@ export function spaceControls(container, suffix = '') {
     const label = document.createElement('label');
     label.textContent = title;
     const select = document.createElement('select');
+    select.dataset.setting = key;
     select.setAttribute('aria-label', title + suffix);
     for (const [amount, text] of options) {
       select.add(new Option(text, amount));
     }
     label.append(select);
-    container.append(label);
+    if (key === 'pauseNoise' && cleanup !== container) cleanup.prepend(label);
+    else container.append(label);
     controls[key] = select;
   }
-  if (breathLabel) controls.pauseNoise.parentElement.after(breathLabel);
   function showFilterOptions() {
     controls.filterStrength.parentElement.hidden = !hasFilterStrength(controls.filter.value);
     controls.highPassHz.parentElement.hidden = controls.filter.value !== 'high-pass';

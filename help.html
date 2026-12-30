@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f6f2">
+  <link rel="icon" href="/studio-icon.png">
+  <title>Studio help · Sano Local.TTS</title>
+  <link rel="stylesheet" href="/src/style.css">
+  <link rel="stylesheet" href="/src/help.css">
+</head>
+<body class="help-page">
+  <header class="topbar">
+    <div class="top-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></span>Sano Local.TTS</div>
+      <label class="theme-picker"><i data-icon="palette"></i><span>Theme</span><select id="studio-theme" aria-label="Studio theme"></select></label>
+      <a href="./" id="return-studio" class="secondary help-link"><i data-icon="arrow"></i>Back to studio</a>
+    </div>
+  </header>
+  <main>
+    <section class="help-intro" aria-label="Search studio help">
+      <h1>Studio help<span>.</span></h1>
+      <div class="help-lookup">
+        <form id="help-form" role="search">
+          <i data-icon="search"></i>
+          <input type="search" id="help-query" aria-label="Search all help topics" placeholder="Search help or ask a question…" maxlength="250" autocomplete="off" aria-controls="help-articles">
+          <button type="button" title="Clear search" id="clear-help" aria-label="Clear search" hidden><i data-icon="cancel"></i></button>
+          <kbd aria-hidden="true">/</kbd>
+        </form>
+        <div id="help-shortcuts"><span>Quick links</span><a href="#pauses">Pauses</a><a href="#pronunciation">Pronunciation</a><a href="#import-powerpoint">PowerPoint</a><a href="#export-audio">Export audio</a></div>
+      </div>
+    </section>
+    <div class="help-layout">
+      <nav class="help-nav" aria-label="Help categories">
+        <label for="category-select">Browse topics</label>
+        <select id="category-select"></select>
+        <div id="category-links"></div>
+      </nav>
+      <section class="card help-guides" aria-labelledby="guide-heading">
+        <header><h2 id="guide-heading" tabindex="-1"></h2><span id="result-count" role="status"></span></header>
+        <div id="help-articles"></div>
+        <div id="empty-help" hidden>
+          <p>No matching guides. Try a shorter phrase like “pitch”, “edit audio” or “quiz”.</p>
+          <button class="secondary" id="browse-help">Browse topics</button>
+        </div>
+      </section>
+    </div>
+    <noscript>Enable JavaScript to search and browse the studio guide.</noscript>
+  </main>
+  <script type="module" src="/src/help.js"></script>
+</body>
+</html>

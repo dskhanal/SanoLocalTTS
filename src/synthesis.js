@@ -87,7 +87,7 @@ self.onmessage = async ({ data }) => {
     }
     if (data.replacement?.operation === 'remove' || data.replacement?.take) {
       const { track, index, take, operation } = data.replacement;
-      const result = await spliceDialogueLine(track, index, data.text, take, operation);
+      const result = await spliceDialogueLine(track, index, data.text, take, operation, data.pacing);
       self.postMessage({ type: 'ready', ...await setSpeechBreaths(result, data.breathDb ?? 0) });
       return;
     }
@@ -95,17 +95,18 @@ self.onmessage = async ({ data }) => {
     // Keep an existing opening pause as the gap after the title.
     const titleGap = data.pageTitle && !('pause' in plan[0]) ? 1 : 0;
     const fullPlan = data.pageTitle
-      ? [{ text: data.pageTitle, breathEnd: true }, ...(titleGap ? [{ pause: titleGap }] : []), ...plan]
+      ? [{ text: data.pageTitle, title: true, breathEnd: true }, ...(titleGap ? [{ pause: titleGap }] : []), ...plan]
       : plan;
     let result = await renderNarration(loadEngine, fullPlan, data, progress);
     if (data.pageTitle && result.cues[1]) result.scriptStart = result.cues[1].start;
-    if (data.replacement) {
-      const { track, index, operation } = data.replacement;
-      result = await spliceDialogueLine(track, index, data.text, result, operation);
-    } else if (data.speakers) {
+    if (data.speakers) {
       const prefixFrames = data.pageTitle ? Math.round((result.cues[0].end + titleGap) * result.rate) : 0;
       if (prefixFrames) result.prefixFrames = prefixFrames;
       result.lines = dialogueLines(data.text, plan, result.cues, result.duration, false, prefixFrames);
+    }
+    if (data.replacement) {
+      const { track, index, operation } = data.replacement;
+      result = await spliceDialogueLine(track, index, data.text, result, operation, data.pacing);
     }
     result = await setSpeechBreaths(result, data.breathDb ?? 0);
     self.postMessage({ type: 'ready', ...result });

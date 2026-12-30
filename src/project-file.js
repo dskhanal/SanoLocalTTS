@@ -10,6 +10,7 @@ import { blankScript, narrationPlan, scriptLimit, withDefaultPauses } from './sc
 
 import { setSpeechBreaths } from './speech-breaths.js';
 import { dialogueLines } from './dialogue-takes.js';
+import { validPacing } from './speech-pacing.js';
 import { dialoguePlan, speakerSettings, validSpeaker } from './dialogue.js';
 import { customSoundName, retiredSample, soundSamples, validSoundMix } from './sound-samples.js';
 import { voiceIds } from './voices.js';
@@ -156,6 +157,7 @@ export async function openProject(file, validateSettings) {
         check(conversation && typeof conversation.script === 'string' && conversation.script.length <= scriptLimit &&
           conversation.speakers && typeof conversation.speakers === 'object' && !Array.isArray(conversation.speakers), 'Invalid dialogue script or speaker settings.');
         check([0, 6, 12, 18].includes(conversation.breathDb ?? 0), 'Invalid dialogue breath strength.');
+        check(validPacing(conversation.pacing), 'Invalid dialogue pacing.');
         if (conversation.theme === undefined) conversation.theme = defaultDialogueTheme;
         check(knownDialogueTheme(conversation.theme), 'Unknown dialogue theme.');
         // Version 3 used the page's delivery controls for every speaker.
@@ -200,10 +202,23 @@ export async function openProject(file, validateSettings) {
           lines.every(line => line && typeof line.text === 'string' && line.text.trim() && line.text.length <= scriptLimit && !line.text.includes('\n') &&
             Number.isSafeInteger(line.frames) && line.frames > 0), 'Invalid dialogue line map.');
         const prefix = p.dialogue.prefixFrames ?? 0;
-        check(Number.isSafeInteger(prefix) && prefix >= 0 && (!prefix || dialogue.cues.length && Math.round(dialogue.cues[0].end * 24000) <= prefix), 'Invalid dialogue title duration.');
+        check(Number.isSafeInteger(prefix) && prefix >= 0, 'Invalid dialogue title duration.');
         if (prefix) dialogue.prefixFrames = prefix;
-        let end = prefix, cueIndex = prefix ? 1 : 0;
+        // The user can clear all captions and regenerate just one line later.
+        const titleCue = prefix > 0 && dialogue.cues.length && Math.round(dialogue.cues[0].start * 24000) < prefix;
+        if (titleCue) check(Math.round(dialogue.cues[0].end * 24000) <= prefix, 'Invalid dialogue title duration.');
+        let end = prefix, cueIndex = titleCue ? 1 : 0;
         for (const line of lines) {
+          for (const edge of [line.entry, line.exit]) {
+            if (edge === undefined) continue;
+            check(typeof edge?.speaker === 'string' && typeof edge.kind === 'string' &&
+              Number.isInteger(edge.quiet) && edge.quiet >= 0 && edge.quiet <= 14400, 'Invalid dialogue speech boundary.');
+          }
+          const gap = line.gap ?? 0;
+          const cueStart = dialogue.cues[cueIndex] && Math.round(dialogue.cues[cueIndex].start * 24000);
+          check(Number.isInteger(gap) && gap >= 0 && gap < line.frames && gap <= 12000 &&
+            (!gap || (line.entry && (cueStart == null || cueStart >= end + line.frames || cueStart === end + gap))),
+            'Invalid dialogue speaker gap.');
           end += line.frames;
           while (cueIndex < dialogue.cues.length && Math.round(dialogue.cues[cueIndex].start * 24000) < end) {
             check(Math.round(dialogue.cues[cueIndex++].end * 24000) <= end, 'A caption crosses a dialogue line boundary.');

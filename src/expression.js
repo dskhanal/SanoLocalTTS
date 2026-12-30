@@ -25,10 +25,10 @@ export function delivery(style = 'Neutral', intensity = 70) {
 
 export function expressionControls(container, onChange) {
   container.innerHTML = `
-    <label>Emotion<select class="emotion"></select></label>
+    <label>Emotion<select class="emotion" data-setting="emotion"></select></label>
     <div class="intensity" hidden>
       <label>Intensity <output>70%</output>
-        <input type="range" aria-label="Emotion intensity" min="0" max="100" value="70" step="5">
+        <input type="range" aria-label="Emotion intensity" data-setting="intensity" min="0" max="100" value="70" step="5">
       </label>
     </div>`;
   const select = container.querySelector('select');

@@ -1,13 +1,16 @@
-import './offline-downloads.js';
+import './studio-theme.js';
+import { estimateSeconds } from './speech-pacing.js';
+import { setupAssistant } from './studio-assistant.js';
 import './pwa.js';
 import { voices, voiceIds, voiceName } from './voices.js';
-import { labelDialogueSentences, dialogueSpeaker, dialoguePlan, dialogueWordCount, matchSpeakerLine, setupDialogue } from './dialogue.js';
+import { labelDialogueSentences, dialogueSpeaker, dialoguePlan, dialogueWordCount, firstExchange, matchSpeakerLine, setupDialogue } from './dialogue.js';
 import { lineRange } from './dialogue-takes.js';
 import { icon } from './icons.js';
-import { validVariation, blankScript, scriptLimit, withDefaultPauses, narrationPlan, phraseSpeed } from './script-delivery.js';
+import { validVariation, blankScript, scriptLimit, withDefaultPauses, narrationPlan, narrationText } from './script-delivery.js';
 import { soundOnly, captionText, captionFilename } from './caption-language.js';
 import { captionsFile, clock, spokenWordCount } from './audio.js';
-import { delivery, validExpression } from './expression.js';
+import { validExpression } from './expression.js';
+import { validPacing } from './speech-pacing.js';
 import { setupDeliveryControls, voiceSettingIds } from './delivery-controls.js';
 import { setupRecorder } from './recording.js';
 import { setupProject } from './project-ui.js';
@@ -19,8 +22,6 @@ import { protectPronunciations } from './pronunciation.js';
 import { setupMonitor } from './monitor.js';
 
 const $ = id => document.getElementById(id);
-const narrationBreath = $('narration-breath');
-const matchBreath = $('match-breath');
 $('voice-count').textContent = voiceIds.length + '+';
 document.querySelectorAll('[data-icon]').forEach(node => node.replaceWith(
   document.createRange().createContextualFragment(icon(node.dataset.icon))
@@ -28,6 +29,8 @@ document.querySelectorAll('[data-icon]').forEach(node => node.replaceWith(
 
 const narrationControls = setupDeliveryControls($('narration-delivery'), '', updateEstimates);
 const matchControls = setupDeliveryControls($('match-delivery'), 'match-', markMatchEdited);
+const narrationBreath = $('narration-breath');
+const matchBreath = $('match-breath');
 const sample = 'A familiar voice can make a new idea feel simple. In this presentation, we’ll explore how a few small changes can make a difference.';
 for (const [accent, ids] of Object.entries(voices)) {
   const group = document.createElement('optgroup');
@@ -305,20 +308,7 @@ function status(message = '', error = false) {
   $('feedback').classList.toggle('error', error);
 }
 function estimatedTime(plan, defaults) {
-  const uploads = sounds.snapshot();
-  let seconds = 0;
-  for (const part of plan) {
-    if (part.sound) {
-      seconds += (uploads[part.sound] ?? soundSamples[part.sound]).duration;
-    } else if (part.pause !== undefined) {
-      seconds += part.pause;
-    } else {
-      const { emotion, intensity, speed } = part.speakerSettings ?? defaults;
-      const pace = Number(speed) * delivery(part.emotion ?? emotion, part.intensity ?? intensity).pace;
-      seconds += part.text.split(/\s+/).length / (2.5 * phraseSpeed(pace, part));
-    }
-  }
-  return '~' + Math.ceil(seconds) + ' sec';
+  return '~' + Math.ceil(estimateSeconds(plan, defaults, sounds.snapshot())) + ' sec';
 }
 function wordCountLabel(words) {
   return words.toLocaleString('en-AU') + (words === 1 ? ' word' : ' words');
@@ -341,13 +331,13 @@ function count() {
 }
 function countDialogue() {
   updateLineActions();
-  const { script, speakers } = dialogue.snapshot();
+  const { script, speakers, pacing } = dialogue.snapshot();
   $('dialogue-counter').textContent = characterCount(script);
   $('dialogue-word-count').textContent = wordCountLabel(dialogueWordCount(script));
   const settings = narrationControls.settings();
   try {
     const plan = script.trim() && script !== blankScript ? dialoguePlan(script, speakers, settings.variation) : [];
-    $('dialogue-estimate').textContent = estimatedTime(plan, settings);
+    $('dialogue-estimate').textContent = estimatedTime(plan, { ...settings, pacing });
   } catch {
     $('dialogue-estimate').textContent = '— sec';
   }
@@ -432,9 +422,6 @@ for (const event of ['input', 'click', 'keyup', 'select', 'selectionchange']) di
 function updateEstimates() {
   count();
   countDialogue();
-}
-function narrationText(script) {
-  return script.replace(/^\s*\[[^\[\]:\n]{1,60}:\][ \t]*/gm, '');
 }
 function setEditorScript(script) {
   const input = $('text');
@@ -692,6 +679,8 @@ function generating(value, preview = false, line = false) {
     const control = source === 'record' ? 'match-breath' : inDialogue ? 'dialogue-breath' : 'narration-breath';
     const track = source === 'record' ? matchedTrack : tracks[source];
     $(control).value = String(track?.breathDb ?? 0);
+    if (source === 'voice') narrationControls.refresh();
+    if (source === 'record') matchControls.refresh();
     if (source === 'voice') rememberVoiceSettings();
     adjustingBreaths = false;
   }
@@ -705,6 +694,9 @@ function generating(value, preview = false, line = false) {
   }
   if (source !== 'record') $('cues').inert = value;
   $('dialogue-editor').disabled = value;
+  $('exchange-preview').disabled = value || Object.keys(dialogue.snapshot().speakers).length < 2;
+  $('narration-delivery').inert = value;
+  $('voice-panel').querySelector('.voice-search').inert = value;
   $('generate-dialogue').textContent = value && inDialogue ? 'Cancel generation' : 'Generate dialogue';
   $('generate').innerHTML = icon(value ? 'cancel' : 'wave') + (value ? 'Cancel generation' : 'Generate voiceover');
   for (const id of ['voice', 'speed', 'pitch', 'tts-expression', 'variation-controls', 'volume', 'fade-in', 'fade-out', 'narration-breath', 'preview', 'text', 'sample', 'selection', 'import-text', 'insert-pause', 'pause-duration']) {
@@ -737,7 +729,9 @@ function generate(preview, previewSpeaker, line, adjustBreaths = false) {
     matchedPlayer.pause();
   }
   const draft = inDialogue ? $('dialogue-text').value : narrationText($('text').value);
-  const text = line ? line.text : (draft === blankScript ? '' : draft.trim()) || (preview ? sample : '');
+  const exchange = inDialogue && preview && !previewSpeaker && !line;
+  const text = exchange ? firstExchange(draft) : line ? line.text : (draft === blankScript ? '' : draft.trim()) || (preview ? sample : '');
+  if (exchange && !text) return status('Add two different speakers to preview their exchange.', true);
   if (!matching && !text && !adjustBreaths) {
     $(inDialogue ? 'dialogue-text' : 'text').focus();
     return status(inDialogue ? 'Write a dialogue or use the selected theme’s starter.' : 'Enter a script or choose Use sample to generate a voiceover.', true);
@@ -747,6 +741,7 @@ function generate(preview, previewSpeaker, line, adjustBreaths = false) {
     const voiceSettings = readVoiceSettings();
     const settings = renderSettings(voiceSettings);
     const conversation = inDialogue ? dialogue.snapshot() : null;
+    if (conversation) settings.pacing = conversation.pacing;
     const speakers = conversation?.speakers;
     const breathDb = matching ? Number(matchBreath.value) : conversation?.breathDb ?? settings.breathDb;
     const uploads = sounds.snapshot();
@@ -800,11 +795,11 @@ function generate(preview, previewSpeaker, line, adjustBreaths = false) {
           const previous = previewUrl;
           const url = URL.createObjectURL(data.blob);
           previewUrl = url;
-          const label = line ? 'Preview of line ' + line.row + ' for ' + line.speaker : matching ? 'First caption preview' : previewSpeaker ? 'First line for ' + previewSpeaker : 'Voice preview';
+          const label = line ? 'Preview of line ' + line.row + ' for ' + line.speaker : matching ? 'First caption preview' : exchange ? 'First exchange' : previewSpeaker ? 'First line for ' + previewSpeaker : 'Voice preview';
           const speakerPreview = $('speaker-preview');
-          speakerPreview.hidden = !previewSpeaker;
+          speakerPreview.hidden = !previewSpeaker && !exchange;
           speakerPreview.querySelector('figcaption').textContent = label;
-          const slot = line ? $('line-preview-slot') : matching ? $('match-preview-slot') : previewSpeaker ? speakerPreview : $('voice-preview-slot');
+          const slot = line ? $('line-preview-slot') : matching ? $('match-preview-slot') : inDialogue ? speakerPreview : $('voice-preview-slot');
           slot.append(previewPlayer);
           previewPlayer.setAttribute('aria-label', label);
           previewPlayer.src = previewUrl;
@@ -900,6 +895,13 @@ $('line-remove').onclick = removeDialogueLine;
 $('line-preview').onclick = () => generate(true, null, selectedDialogueLine());
 $('line-replace').onclick = () => generate(false, null, selectedDialogueLine());
 $('generate-dialogue').onclick = () => generate(false);
+$('exchange-preview').onclick = () => generate(true);
+$('dialogue-editor').addEventListener('input', () => {
+  if ($('speaker-preview').contains(previewPlayer) || $('line-preview-slot').contains(previewPlayer)) {
+    clearPreview();
+    status();
+  }
+});
 $('match-breath').onchange = () => {
   markMatchEdited();
   if ($('match-preview-slot').contains(previewPlayer)) clearPreview();
@@ -1010,7 +1012,7 @@ function validControl(id, value) {
 }
 
 function validVoiceSettings(settings) {
-  return validExpression(settings) && validSpaceEffects(settings) && [0, 6, 12, 18].includes(settings.breathDb ?? 0) && (settings.variation === undefined || validVariation(settings.variation)) &&
+  return validExpression(settings) && validPacing(settings.pacing) && validSpaceEffects(settings) && [0, 6, 12, 18].includes(settings.breathDb ?? 0) && (settings.variation === undefined || validVariation(settings.variation)) &&
     voiceSettingIds.every(id => validControl(id, settings[id]));
 }
 
@@ -1084,8 +1086,8 @@ function resetMatch() {
   stopEstimate();
   showMatched(null);
   matchSettingsState = 'new';
-  matchControls.restore({ ...initialMatchSettings, voice: $('voice').value });
   matchBreath.value = '0';
+  matchControls.restore({ ...initialMatchSettings, voice: $('voice').value });
   $('match-estimate-note').textContent = '';
   $('match-status').textContent = '';
   clearPreview();
@@ -1165,3 +1167,40 @@ projectUI = setupProject({
   getVoiceDefaults: () => voiceDefaults,
   stopPlayback() { recorder.stopSample(); sounds.stop(); $('player').pause(); previewPlayer.pause(); matchedPlayer.pause(); }
 });
+
+// The modal owns the worker while a sample is playing. Use the same phrase
+// and neutral settings for comparisons without changing the current take.
+function auditionVoice(voice, signal, report) {
+  return new Promise((resolve, reject) => {
+    $('player').pause();
+    previewPlayer.pause();
+    matchedPlayer.pause();
+    sounds.stop();
+    recorder.stopSample();
+    worker ??= new Worker(new URL('./synthesis.js', import.meta.url), { type: 'module' });
+    const engine = worker;
+    const clear = () => {
+      signal.removeEventListener('abort', cancel);
+      engine.onmessage = engine.onerror = null;
+    };
+    const fail = error => {
+      clear();
+      engine.terminate();
+      worker = undefined;
+      reject(error);
+    };
+    const cancel = () => fail(signal.reason);
+    signal.addEventListener('abort', cancel, { once: true });
+    engine.onerror = event => fail(new Error(event.message || 'Could not start this voice.'));
+    engine.onmessage = ({ data }) => {
+      if (data.type === 'progress') report(data.message);
+      if (data.type === 'error') fail(new Error(data.message));
+      if (data.type === 'ready') {
+        clear();
+        resolve(data.blob);
+      }
+    };
+    engine.postMessage({ text: sample, voice, speed: 1, preview: true });
+  });
+}
+setupAssistant({ project: projectUI, audition: auditionVoice, monitor });
